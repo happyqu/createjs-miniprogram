@@ -31,7 +31,8 @@ import createjs from "../../createjs/createjs";
 		for (i=0; i<list.length; i++) {
 			o=list[i];
 			if (o._autoCache && (!o.bitmapCache || o.bitmapCache._autoManager !== this)) { o._releaseAutoCache(); }
-			if (o._autoCache && (!this._safeContext(o) || this._getScale(o,prepared) > o.bitmapCache.scale+0.000001)) {
+			if (o._autoCache && (!this._safeContext(o) || !this._pixelAligned(o,prepared) ||
+				Math.abs(this._getScale(o,prepared)-o.bitmapCache.scale)>0.000001)) {
 				this.release(o); o._staticFrames=0;
 			}
 			if (changed[o.id]) {
@@ -60,7 +61,7 @@ import createjs from "../../createjs/createjs";
 		if (isMovieClip && !o.paused) { return false; }
 		var threshold=isMovieClip ? this.movieClipStaticFrames : this.staticFrames;
 		if ((o._staticFrames || 0) < threshold) { return false; }
-		if (!o._isPhase2Trackable() || !this._safeContext(o)) { return false; }
+		if (!o._isPhase2Trackable() || !this._safeContext(o) || !this._pixelAligned(o,prepared)) { return false; }
 		if (o._hasMouseEventListener && o._hasMouseEventListener()) { return false; }
 		for (var ancestor=o.parent; ancestor; ancestor=ancestor.parent) { if (ancestor._autoCache || ancestor.cacheCanvas) { return false; } }
 		if (isContainer) {
@@ -72,7 +73,9 @@ import createjs from "../../createjs/createjs";
 		var width=bounds ? Math.ceil((bounds.width+padding*2)*scale) : 0;
 		var height=bounds ? Math.ceil((bounds.height+padding*2)*scale) : 0;
 		var pixels=width*height;
-		return !!(bounds && bounds.width > 0 && bounds.height > 0 && width <= this.maxCacheDimension &&
+		return !!(bounds && Number.isInteger((bounds.x-padding)*scale) &&
+			Number.isInteger((bounds.y-padding)*scale) &&
+			bounds.width > 0 && bounds.height > 0 && width <= this.maxCacheDimension &&
 			height <= this.maxCacheDimension && pixels <= this.maxCachePixels &&
 			this.totalCachePixels+pixels <= this.maxTotalCachePixels);
 	};
@@ -83,6 +86,7 @@ import createjs from "../../createjs/createjs";
 	p._safeContext=function(o) {
 		for (var node=o; node; node=node.parent) {
 			if (!node.visible || node.alpha !== 1 || node.shadow || node.mask || node.compositeOperation || node.filters ||
+				node.snapToPixelEnabled || node.updateContext!==createjs.DisplayObject.prototype.updateContext ||
 				(node!==o && node.cacheCanvas)) { return false; }
 		}
 		return true;
@@ -97,6 +101,14 @@ import createjs from "../../createjs/createjs";
 			if (child.children && !this._safeSubtree(child)) { return false; }
 		}
 		return true;
+	};
+
+	// Do not resample a flattened surface under a rotated, skewed or
+	// subpixel world transform. Integer uniform device scales remain cacheable.
+	p._pixelAligned=function(o,prepared) {
+		var m=prepared ? o._phase2Matrix : o.getConcatenatedMatrix(this._matrix);
+		return m.a===m.d && m.a>=1 && Number.isInteger(m.a) &&
+			m.b===0 && m.c===0 && Number.isInteger(m.tx) && Number.isInteger(m.ty);
 	};
 
 	p._getScale=function(o,prepared) {

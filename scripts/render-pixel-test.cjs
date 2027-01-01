@@ -182,4 +182,19 @@ hb.sourceRect=new c.Rectangle(2,2,12,12);compareHits('source rectangle');
 hb.sourceRect=null;hb.hitArea=new c.Bitmap(himage).set({x:8,y:-4});compareHits('hitArea');
 hb.hitArea=null;hb.mask=new c.Shape();hb.mask.graphics.beginFill('#000').drawRect(-8,0,12,20);
 compareHits('mask');hs.dispose();
+// Automatic cache fallback must not change samples when the world transform changes.
+const ra=alphaScene(), rb=alphaScene();
+for (let i=0;i<4;i++) compare(ra,rb,'aligned cache warmup '+i);
+assert.ok(ra.outer._autoCache);
+for (const [label,mutate] of [
+  ['fractional translation',s=>{s.outer.x=0.5;}],
+  ['rotation',s=>{s.outer.x=25;s.outer.rotation=18;}],
+  ['non-uniform scale',s=>{s.outer.rotation=0;s.outer.scaleX=1.5;}],
+  ['aligned transform restored',s=>{s.outer.scaleX=1;}],
+  ['pixel snapping',s=>{s.stage.snapToPixelEnabled=true;s.stage.scaleX=s.stage.scaleY=3;s.inner.x=0.51;s.inner.snapToPixel=true;}],
+]) {
+  mutate(ra);mutate(rb);
+  for (let i=0;i<3;i++) compare(ra,rb,label+' '+i);
+}
+ra.stage.dispose();rb.stage.dispose();
 console.log('Canvas2D optimized/full-render pixel comparisons passed');
