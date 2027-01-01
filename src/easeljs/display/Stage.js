@@ -464,6 +464,22 @@ import createjs from "../../createjs/createjs";
 	};
 
 	/** Detects visual changes, updates auto caches, and returns dirty regions. @private */
+	// Capture the same transform fields for Stage and child snapshots.
+	// The Stage can update its snapshot in place; children retain both frames.
+	function captureTransform(o,next,previous,matrix) {
+		var x=o.x,y=o.y,sx=o.scaleX,sy=o.scaleY,r=o.rotation,kx=o.skewX,ky=o.skewY,
+			rx=o.regX,ry=o.regY,alpha=o.alpha,visible=o.visible,snap=o.snapToPixel;
+		var changed=!previous || previous.xProp!==x || previous.yProp!==y ||
+			previous.scaleX!==sx || previous.scaleY!==sy || previous.rotation!==r ||
+			previous.skewX!==kx || previous.skewY!==ky || previous.regX!==rx ||
+			previous.regY!==ry || previous.matrix!==matrix ? 3 :
+			(previous.alpha!==alpha || previous.visible!==visible || previous.snapToPixel!==snap ? 1 : 0);
+		next.xProp=x; next.yProp=y; next.scaleX=sx; next.scaleY=sy; next.rotation=r;
+		next.skewX=kx; next.skewY=ky; next.regX=rx; next.regY=ry;
+		next.alpha=alpha; next.visible=visible; next.snapToPixel=snap; next.matrix=matrix;
+		return changed;
+	}
+
 	p._preparePhase2 = function() {
 		var manager=this._dirtyRegionManager, canvas=this.canvas;
 		manager.reset(canvas.width,canvas.height);
@@ -475,24 +491,14 @@ import createjs from "../../createjs/createjs";
 		var unsafeStage=!!(!this.autoClear || this.drawRect || this.shadow || this.mask || this.compositeOperation || this.filters ||
 			this.snapToPixelEnabled || this.updateContext!==createjs.DisplayObject.prototype.updateContext ||
 			this.draw!==p.draw);
-		var stageProps=this._phase2StageProps;
-		// A previous clipped/non-clearing/effect frame can leave pixels outside
-		// today's dirty rectangles, even if every child is unchanged.
-		if (unsafeStage || (stageProps && stageProps.unsafe)) { manager.setFullRender(); }
-		if (!stageProps || stageProps.x!==this.x || stageProps.y!==this.y || stageProps.scaleX!==this.scaleX ||
-			stageProps.scaleY!==this.scaleY || stageProps.rotation!==this.rotation || stageProps.skewX!==this.skewX ||
-			stageProps.skewY!==this.skewY || stageProps.regX!==this.regX || stageProps.regY!==this.regY ||
-			stageProps.alpha!==this.alpha || stageProps.visible!==this.visible || stageProps.matrix!==this._matrixSignature(this.transformMatrix) ||
-			stageProps.snapToPixelEnabled!==this.snapToPixelEnabled || stageProps.snapToPixel!==this.snapToPixel ||
-			stageProps.unsafe!==unsafeStage || unsafeStage) {
+		var previousStage=this._phase2StageProps;
+		var stageProps=this._phase2StageProps=previousStage || {};
+		// Repaint after either entering or leaving a state with unknown bounds.
+		if (captureTransform(this,stageProps,previousStage,this._matrixSignature(this.transformMatrix)) ||
+			stageProps.snapToPixelEnabled!==this.snapToPixelEnabled || unsafeStage || stageProps.unsafe) {
 			manager.setFullRender();
-			stageProps=this._phase2StageProps=stageProps || {};
-			stageProps.x=this.x; stageProps.y=this.y; stageProps.scaleX=this.scaleX; stageProps.scaleY=this.scaleY;
-			stageProps.rotation=this.rotation; stageProps.skewX=this.skewX; stageProps.skewY=this.skewY;
-			stageProps.regX=this.regX; stageProps.regY=this.regY; stageProps.alpha=this.alpha; stageProps.visible=this.visible;
-			stageProps.matrix=this._matrixSignature(this.transformMatrix); stageProps.snapToPixelEnabled=this.snapToPixelEnabled;
-			stageProps.snapToPixel=this.snapToPixel; stageProps.unsafe=unsafeStage;
 		}
+		stageProps.snapToPixelEnabled=this.snapToPixelEnabled; stageProps.unsafe=unsafeStage;
 		// Detect advanced direct edits to the public children arrays before relying
 		// on the structural flat list.
 		this._getRenderList();
@@ -520,24 +526,18 @@ import createjs from "../../createjs/createjs";
 		// Resolve matrices top-down; ordinary containers are measured bottom-up.
 		for (i=0; i<list.length; i++) {
 			var o=list[i], previous=states[o.id], next=previous && previous._next || {};
-			next.xProp=o.x; next.yProp=o.y; next.scaleX=o.scaleX; next.scaleY=o.scaleY;
-			next.rotation=o.rotation; next.skewX=o.skewX; next.skewY=o.skewY;
-			next.regX=o.regX; next.regY=o.regY; next.alpha=o.alpha; next.visible=o.visible;
+			var transformChanges=captureTransform(o,next,previous,this._matrixSignature(o.transformMatrix));
 			next.parentId=o.parent ? o.parent.id : -1; next.content=o._getPhase2ContentVersion();
 			next.image=o.image; var source=o.sourceRect;
 			next.imageWidth=o.image && (o.image.width || o.image.naturalWidth || 0);
 			next.imageHeight=o.image && (o.image.height || o.image.naturalHeight || 0);
-			next.spriteSheet=o.spriteSheet; next.graphics=o.graphics; next.matrix=this._matrixSignature(o.transformMatrix); next.snapToPixel=o.snapToPixel;
+			next.spriteSheet=o.spriteSheet; next.graphics=o.graphics;
 			next.sourceX=source&&source.x; next.sourceY=source&&source.y; next.sourceW=source&&source.width; next.sourceH=source&&source.height;
 			var parent=o.parent, parentState=parent && states[parent.id];
 			var parentReady=parent && (parent===this || parentState && parentState.seen===frame);
 			var parentMatrix=parentReady ? parent._phase2Matrix : null;
-			var localMatrixChanged=!previous || previous.xProp!==next.xProp || previous.yProp!==next.yProp ||
-				previous.scaleX!==next.scaleX || previous.scaleY!==next.scaleY || previous.rotation!==next.rotation ||
-				previous.skewX!==next.skewX || previous.skewY!==next.skewY || previous.regX!==next.regX || previous.regY!==next.regY ||
-				previous.matrix!==next.matrix;
-			next.localTransformChanged=localMatrixChanged || previous.alpha!==next.alpha ||
-				previous.visible!==next.visible || previous.snapToPixel!==next.snapToPixel;
+			var localMatrixChanged=!!(transformChanges&2);
+			next.localTransformChanged=!!transformChanges;
 			var m=o._phase2Matrix;
 			if (!localMatrixChanged && previous.parentId===next.parentId && parentReady &&
 				!(parent===this ? stageMatrixChanged : parentState.worldChanged) &&
@@ -602,10 +602,7 @@ import createjs from "../../createjs/createjs";
 			var state=states[id];
 			if (state.seen===frame) { continue; }
 			if (state.hasBounds && state.trackable) { manager.addRect(state); } else { manager.setFullRender(); }
-			if (state.object) {
-				this._cacheManager.release(state.object);
-				if (state.object._phase2GlobalBounds===state) { state.object._phase2GlobalBounds=null; }
-			}
+			this._releasePhase2State(state);
 			delete states[id];
 		}
 		if (this._phase2FirstRender) { manager.setFullRender(); this._phase2FirstRender=false; }
@@ -659,13 +656,18 @@ import createjs from "../../createjs/createjs";
 	};
 
 	/** Releases every internal optimization artifact for the documented fallback. @private */
+	p._releasePhase2State = function(state) {
+		var o=state.object;
+		if (o) {
+			this._cacheManager.release(o);
+			if (o._phase2GlobalBounds===state) { o._phase2GlobalBounds=null; }
+		}
+	};
+
 	p._disablePhase2 = function() {
 		for (var id in this._phase2States) {
 			var state=this._phase2States[id];
-			if (state.object) {
-				this._cacheManager.release(state.object);
-				if (state.object._phase2GlobalBounds===state) { state.object._phase2GlobalBounds=null; }
-			}
+			this._releasePhase2State(state);
 		}
 		this._phase2States={};
 		this._phase2FirstRender=true;

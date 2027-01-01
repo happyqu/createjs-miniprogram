@@ -144,20 +144,8 @@ import createjs from "../../createjs/createjs";
 	 * @return {Boolean}
 	 **/
 	p.draw = function (ctx, ignoreCache) {
-		if (this.DisplayObject_draw(ctx, ignoreCache)) { return true; }
-		var img = this.image, rect = this.sourceRect;
-		if (img.getImage) { img = img.getImage(); }
-		if (!img) { return true; }
-		if (rect) {
-			// some browsers choke on out of bound values, so we'll fix them:
-			var x1 = rect.x, y1 = rect.y, x2 = x1 + rect.width, y2 = y1 + rect.height, x = 0, y = 0, w = img.width, h = img.height;
-			if (x1 < 0) { x -= x1; x1 = 0; }
-			if (x2 > w) { x2 = w; }
-			if (y1 < 0) { y -= y1; y1 = 0; }
-			if (y2 > h) { y2 = h; }
-			createjs.performance._recordDrawCall(); ctx.drawImage(img, x1, y1, x2-x1, y2-y1, x, y, x2-x1, y2-y1);
-		} else {
-			createjs.performance._recordDrawCall(); ctx.drawImage(img, 0, 0);
+		if (!this.DisplayObject_draw(ctx, ignoreCache)) {
+			drawBitmap(this,ctx,0,0);
 		}
 		return true;
 	};
@@ -201,20 +189,25 @@ import createjs from "../../createjs/createjs";
 
 	/** Draws a translation-only bitmap without save/transform/restore. @private */
 	p._drawBitmapFast = function(ctx) {
-		var img = this.image, rect = this.sourceRect;
-		if (img && img.getImage) { img = img.getImage(); }
+		drawBitmap(this,ctx,this.x,this.y);
+	};
+
+	// Both paths use the same sourceRect clipping and image-wrapper handling.
+	function drawBitmap(bitmap,ctx,x,y) {
+		var img=bitmap.image, rect=bitmap.sourceRect;
+		if (img && img.getImage) { img=img.getImage(); }
 		if (!img) { return; }
 		if (!rect) {
-			createjs.performance._recordDrawCall(); ctx.drawImage(img, this.x, this.y);
+			createjs.performance._recordDrawCall(); ctx.drawImage(img,x,y);
 			return;
 		}
-		var x1=rect.x, y1=rect.y, x2=x1+rect.width, y2=y1+rect.height, x=this.x, y=this.y, w=img.width, h=img.height;
-		if (x1 < 0) { x -= x1; x1 = 0; }
-		if (x2 > w) { x2 = w; }
-		if (y1 < 0) { y -= y1; y1 = 0; }
-		if (y2 > h) { y2 = h; }
-		createjs.performance._recordDrawCall(); ctx.drawImage(img, x1, y1, x2-x1, y2-y1, x, y, x2-x1, y2-y1);
-	};
+		var x1=rect.x,y1=rect.y,x2=x1+rect.width,y2=y1+rect.height,w=img.width,h=img.height;
+		if (x1<0) { x-=x1; x1=0; }
+		if (x2>w) { x2=w; }
+		if (y1<0) { y-=y1; y1=0; }
+		if (y2>h) { y2=h; }
+		createjs.performance._recordDrawCall(); ctx.drawImage(img,x1,y1,x2-x1,y2-y1,x,y,x2-x1,y2-y1);
+	}
 
 	//Note, the doc sections below document using the specified APIs (from DisplayObject)  from
 	//Bitmap. This is why they have no method implementations.
