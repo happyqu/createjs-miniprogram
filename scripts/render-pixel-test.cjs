@@ -164,4 +164,22 @@ for (const [label,mutate] of [
   mutate(na); mutate(nb); compare(na,nb,label);
 }
 na.stage.dispose(); nb.stage.dispose();
+// Compare actual pixel-based hit results with/without the broad phase.
+const hs=new c.Stage(createCanvas(160,120)), himage=createCanvas(20,20);
+himage.getContext('2d').fillRect(5,5,10,10);
+const hgroup=new c.Container(), hb=new c.Bitmap(himage);
+hgroup.x=40;hgroup.y=30;hgroup.rotation=20;hb.scaleX=-1.5;
+hgroup.addChild(hb);hs.addChild(hgroup);
+function compareHits(label) {
+  for (let y=0;y<120;y+=3) for (let x=0;x<160;x+=3) {
+    c.performance.phase2=false;const expected=hs.getObjectsUnderPoint(x,y);
+    c.performance.phase2=true;const actual=hs.getObjectsUnderPoint(x,y);
+    assert.deepEqual(actual.map(o=>o.id),expected.map(o=>o.id),label+' '+x+','+y);
+  }
+}
+compareHits('rotated mirrored bitmap');
+hb.sourceRect=new c.Rectangle(2,2,12,12);compareHits('source rectangle');
+hb.sourceRect=null;hb.hitArea=new c.Bitmap(himage).set({x:8,y:-4});compareHits('hitArea');
+hb.hitArea=null;hb.mask=new c.Shape();hb.mask.graphics.beginFill('#000').drawRect(-8,0,12,20);
+compareHits('mask');hs.dispose();
 console.log('Canvas2D optimized/full-render pixel comparisons passed');

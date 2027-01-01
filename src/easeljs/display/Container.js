@@ -693,7 +693,7 @@ import createjs from "../../createjs/createjs";
 	p._getObjectsUnderPoint = function(x, y, arr, mouse, activeListener, currentDepth) {
 		currentDepth = currentDepth || 0;
 		if (!currentDepth && !this._testMask(this, x, y)) { return null; }
-		var mtx, ctx = createjs.DisplayObject._getHitTestContext();
+		var mtx, ctx;
 		activeListener = activeListener || (mouse&&this._hasMouseEventListener());
 		// draw children one at a time, and check if we get a hit:
 		var children = this.children, l = children.length;
@@ -718,12 +718,18 @@ import createjs from "../../createjs/createjs";
 					mtx.appendMatrix(hitArea.getMatrix(hitArea._props.matrix));
 					props.alpha = hitArea.alpha;
 				}
-				ctx.globalAlpha = props.alpha;
-				ctx.setTransform(mtx.a,  mtx.b, mtx.c, mtx.d, mtx.tx-x, mtx.ty-y);
-				(hitArea||child).draw(ctx);
-				if (!this._testHit(ctx)) { continue; }
-				ctx.setTransform(1, 0, 0, 1, 0, 0);
-				ctx.clearRect(0, 0, 2, 2);
+				var target=hitArea || child;
+				if (createjs.performance && createjs.performance.phase2!==false &&
+					target._isHitOutside && target._isHitOutside(mtx,x,y)) { continue; }
+				ctx=ctx || createjs.DisplayObject._getHitTestContext();
+				var hit;
+				try {
+					ctx.globalAlpha = props.alpha;
+					ctx.setTransform(mtx.a, mtx.b, mtx.c, mtx.d, mtx.tx-x, mtx.ty-y);
+					target.draw(ctx);
+					hit=this._testHit(ctx);
+				} finally { this._clearHitContext(ctx); }
+				if (!hit) { continue; }
 				if (arr) { arr.push(child); }
 				else { return (mouse && !this.mouseChildren) ? this : child; }
 			}
@@ -748,18 +754,21 @@ import createjs from "../../createjs/createjs";
 		mtx = mask.getMatrix(mask._props.matrix).prependMatrix(mtx);
 		
 		var ctx = createjs.DisplayObject._getHitTestContext();
-		ctx.setTransform(mtx.a,  mtx.b, mtx.c, mtx.d, mtx.tx-x, mtx.ty-y);
-		
-		// draw the mask as a solid fill:
-		mask.graphics.drawAsPath(ctx);
-		ctx.fillStyle = "#000";
-		ctx.fill();
-		
-		if (!this._testHit(ctx)) { return false; }
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.clearRect(0, 0, 2, 2);
-		
-		return true;
+		try {
+			ctx.globalAlpha=1;
+			ctx.setTransform(mtx.a, mtx.b, mtx.c, mtx.d, mtx.tx-x, mtx.ty-y);
+			mask.graphics.drawAsPath(ctx);
+			ctx.fillStyle="#000";
+			ctx.fill();
+			return this._testHit(ctx);
+		} finally { this._clearHitContext(ctx); }
+	};
+
+	p._clearHitContext = function(ctx) {
+		// Even a miss can leave low-alpha pixels behind.
+		ctx.setTransform(1,0,0,1,0,0);
+		ctx.globalAlpha=1;
+		ctx.clearRect(0,0,2,2);
 	};
 	
 	/**

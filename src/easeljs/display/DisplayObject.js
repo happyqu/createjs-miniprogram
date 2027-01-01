@@ -1255,14 +1255,16 @@ import createjs from "../../createjs/createjs";
 	*/
 	p.hitTest = function(x, y) {
 		var ctx = DisplayObject._getHitTestContext();
-		ctx.setTransform(1, 0, 0, 1, -x, -y);
-		// hit tests occur in a 2D context, so don't attempt to draw a GL only Texture into a 2D context
-		this.draw(ctx, !this.bitmapCache);
-
-		var hit = this._testHit(ctx);
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.clearRect(0, 0, 2, 2);
-		return hit;
+		try {
+			ctx.globalAlpha=1;
+			ctx.setTransform(1,0,0,1,-x,-y);
+			this.draw(ctx,!this.bitmapCache);
+			return this._testHit(ctx);
+		} finally {
+			ctx.setTransform(1,0,0,1,0,0);
+			ctx.globalAlpha=1;
+			ctx.clearRect(0,0,2,2);
+		}
 	};
 
 	/**

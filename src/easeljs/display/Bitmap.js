@@ -171,6 +171,31 @@ import createjs from "../../createjs/createjs";
 			!(createjs.DisplayObject._snapToPixelEnabled && this.snapToPixel);
 	};
 
+	/** Reject distant hits using live bitmap geometry, not last frame's bounds. @private */
+	p._isHitOutside = function(m,x,y) {
+		if (this.draw!==p.draw || this.bitmapCache ||
+			this.DisplayObject_draw!==createjs.DisplayObject.prototype.draw) { return false; }
+		var image=this.image, rect=this.sourceRect;
+		if (!image || image.getImage || image.videoWidth || !Number.isFinite(image.width) ||
+			!Number.isFinite(image.height) || image.width<=0 || image.height<=0) { return false; }
+		// Intrinsic dimensions may differ from the HTML image's layout size.
+		var w=image.naturalWidth || image.width, h=image.naturalHeight || image.height;
+		if (rect) {
+			if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y) ||
+				!Number.isFinite(rect.width) || !Number.isFinite(rect.height) ||
+				rect.x<0 || rect.y<0 || rect.width<=0 || rect.height<=0 ||
+				rect.x+rect.width>Math.min(w,image.width) ||
+				rect.y+rect.height>Math.min(h,image.height)) { return false; }
+			w=rect.width; h=rect.height;
+		}
+		var ax=m.a*w, ay=m.b*w, bx=m.c*h, by=m.d*h;
+		var left=m.tx+Math.min(0,ax)+Math.min(0,bx), right=m.tx+Math.max(0,ax)+Math.max(0,bx);
+		var top=m.ty+Math.min(0,ay)+Math.min(0,by), bottom=m.ty+Math.max(0,ay)+Math.max(0,by);
+		// Leave a device-pixel margin for filtering and antialiasing.
+		return Number.isFinite(left+right+top+bottom) &&
+			(x<left-2 || x>right+2 || y<top-2 || y>bottom+2);
+	};
+
 	/** Draws a translation-only bitmap without save/transform/restore. @private */
 	p._drawBitmapFast = function(ctx) {
 		var img = this.image, rect = this.sourceRect;

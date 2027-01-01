@@ -479,6 +479,43 @@ assert.equal(ownerStage._cacheManager.totalCachePixels,0);
 assert.equal(ownerStage._cacheManager.cacheObjectCount,0);
 ownerStage.dispose();assert.equal(ownedShape._phase2GlobalBounds,null);
 
+// Live geometry avoids expensive pixel reads for distant ordinary bitmaps.
+const hitStage=stage(), hitTarget=new c.Bitmap(image);
+hitStage.addChild(hitTarget);
+for (let i=0;i<1000;i++) hitStage.addChild(new c.Bitmap(image).set({x:100+i*20,y:100}));
+const hitContext=c.DisplayObject._getHitTestContext(), hitSurface=c.DisplayObject._hitTestCanvas;
+const oldRead=hitContext.getImageData;
+let hitReads=0;
+try {
+  hitContext.getImageData=function(){hitReads++;return oldRead.apply(this,arguments);};
+  assert.strictEqual(hitStage.getObjectUnderPoint(2,2),hitTarget);
+  assert.equal(hitReads,1);
+  hitReads=0; assert.equal(hitStage.getObjectUnderPoint(-100,-100),null);
+  assert.equal(hitReads,0);
+  // Mutate after the last render; a hit must use the live transform.
+  hitTarget.x=60; hitTarget.scaleX=-2; hitTarget.rotation=10;
+  const point=hitTarget.localToGlobal(3,3);
+  assert.strictEqual(hitStage.getObjectUnderPoint(point.x,point.y),hitTarget);
+  assert.equal(hitReads,1);
+  hitTarget.hitArea=new c.Bitmap(image).set({x:20});
+  hitTarget.rotation=0; hitTarget.scaleX=1; hitTarget.x=0;
+  assert.strictEqual(hitStage.getObjectUnderPoint(22,2),hitTarget);
+  assert.equal(hitStage.getObjectUnderPoint(2,2),null);
+  hitTarget.hitArea=null;
+  // Custom drawing may extend beyond image bounds; it still uses pixels.
+  hitTarget.draw=function(ctx){ctx.drawImage(image,80,0);return true;};
+  hitReads=0;assert.strictEqual(hitStage.getObjectUnderPoint(82,2),hitTarget);
+  assert.equal(hitReads,1);
+  hitContext.getImageData=function(){return {data:new Uint8ClampedArray([0,0,0,1])};};
+  const beforeClears=hitSurface.clears.length;
+  assert.equal(hitStage.getObjectUnderPoint(82,2),null);
+  assert.ok(hitSurface.clears.length>beforeClears);
+  assert.equal(hitContext.globalAlpha,1);
+  hitTarget.draw=function(){throw new Error('hit draw failure');};
+  assert.throws(()=>hitStage.getObjectUnderPoint(82,2));
+  assert.equal(hitContext.globalAlpha,1);
+} finally {hitContext.getImageData=oldRead;hitStage.dispose();}
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();
