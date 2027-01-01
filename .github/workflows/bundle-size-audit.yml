@@ -1,0 +1,19 @@
+name: Temporary bundle size audit
+on:
+  push:
+    branches: [verify/bundle-size]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save --package-lock=false --ignore-scripts terser@5.44.1
+      - run: node scripts/bundle-size-audit.cjs
