@@ -389,11 +389,11 @@ import createjs from "../../createjs/createjs";
 	 **/
 	p.toString = function () {
 		var sz = "";
-		sz += "    " + this[0].toFixed(4) + ", " + this[1].toFixed(4) + ", " + this[2].toFixed(4) + ", " + this[3].toFixed(4) + ", " + (this[4] | 0) + ",\n";
-		sz += "    " + this[5].toFixed(4) + ", " + this[6].toFixed(4) + ", " + this[7].toFixed(4) + ", " + this[8].toFixed(4) + ", " + (this[9] | 0) + ",\n";
-		sz += "    " + this[10].toFixed(4) + ", " + this[11].toFixed(4) + ", " + this[12].toFixed(4) + ", " + this[13].toFixed(4) + ", " + (this[14] | 0) + ",\n";
-		sz += "    " + this[15].toFixed(4) + ", " + this[16].toFixed(4) + ", " + this[17].toFixed(4) + ", " + this[18].toFixed(4) + ", " + (this[19] | 0) + ",\n";
-		sz += "    " + (this[20] | 0) + ", " + (this[21] | 0) + ", " + (this[22] | 0) + ", " + (this[23] | 0) + ", " + (this[24] | 0) + "\n";
+		for (var i = 0; i < 25; i++) {
+			if (i % 5 === 0) { sz += "    "; }
+			sz += i < 20 && i % 5 !== 4 ? this[i].toFixed(4) : (this[i] | 0);
+			sz += i === 24 ? "\n" : i % 5 === 4 ? ",\n" : ", ";
+		}
 		return "[ColorMatrix] {\n" + sz + "}";
 	};
 

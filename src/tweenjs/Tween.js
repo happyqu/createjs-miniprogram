@@ -424,12 +424,18 @@ import createjs from "./createjs.js";
 	 * @protected
 	 */
 	Tween._installPlugin = function(plugin) {
-		var priority = (plugin.priority = plugin.priority||0), arr = (Tween._plugins = Tween._plugins || []);
-		for (var i=0,l=arr.length;i<l;i++) {
-			if (priority < arr[i].priority) { break; }
-		}
-		arr.splice(i,0,plugin);
+		var priority = (plugin.priority = plugin.priority||0);
+		insertPlugin(Tween._plugins = Tween._plugins || [],plugin,priority);
 	};
+
+	// Preserve ascending priority and registration order for equal priorities.
+	function insertPlugin(plugins,plugin,priority) {
+		var i=0,l=plugins.length;
+		for (;i<l;i++) {
+			if (priority < plugins[i].priority) { break; }
+		}
+		plugins.splice(i,0,plugin);
+	}
 
 	/**
 	 * Registers or unregisters a tween with the ticking system.
@@ -646,17 +652,9 @@ import createjs from "./createjs.js";
 	 */
 	p._addPlugin = function(plugin) {
 		var ids = this._pluginIds || (this._pluginIds = {}), id = plugin.ID;
-		if (!id || ids[id]) { return; } // already added
-		
+		if (!id || ids[id]) { return; }
 		ids[id] = true;
-		var plugins = this._plugins || (this._plugins = []), priority = plugin.priority || 0;
-		for (var i=0,l=plugins.length; i<l; i++) {
-			if (priority < plugins[i].priority) {
-				plugins.splice(i,0,plugin);
-				return;
-			}
-		}
-		plugins.push(plugin);
+		insertPlugin(this._plugins || (this._plugins = []),plugin,plugin.priority || 0);
 	};
 	
 	// Docced in AbstractTween
