@@ -197,4 +197,16 @@ for (const [label,mutate] of [
   for (let i=0;i<3;i++) compare(ra,rb,label+' '+i);
 }
 ra.stage.dispose();rb.stage.dispose();
+// Compare real Canvas pixels for sourceRect clipping with the fast path disabled.
+const cropSource=createCanvas(12,12);
+const cropCtx=cropSource.getContext('2d');cropCtx.fillStyle='#e65';cropCtx.fillRect(0,0,12,12);
+cropCtx.fillStyle='#4a8';cropCtx.fillRect(3,4,5,6);
+for(const rect of [null,new c.Rectangle(1,2,6,7),new c.Rectangle(-2,-3,16,18),new c.Rectangle(8,9,6,7)]){
+  const a=createCanvas(40,40),b=createCanvas(40,40);
+  const bmp=new c.Bitmap(cropSource);bmp.x=11;bmp.y=8;bmp.sourceRect=rect;
+  const ac=a.getContext('2d'),bc=b.getContext('2d');
+  bmp._drawBitmapFast(ac);
+  bc.translate(bmp.x,bmp.y);bmp.draw(bc);
+  assert.deepEqual(ac.getImageData(0,0,40,40).data,bc.getImageData(0,0,40,40).data);
+}
 console.log('Canvas2D optimized/full-render pixel comparisons passed');

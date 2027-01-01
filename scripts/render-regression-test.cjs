@@ -654,6 +654,39 @@ for(const [matrix,expected] of [
   assert.equal(alignedManager._alignedScale(alignedObject,false),expected);
 }
 
+// The shared transform snapshot must notice every Stage transform field.
+const snapshotStage=stage();
+snapshotStage.cacheBudgetPixels=0;
+snapshotStage.addChild(new c.Bitmap(image));
+snapshotStage.update(); snapshotStage.update();
+for (const [key,value] of [
+  ['x',4],['y',5],['scaleX',2],['scaleY',2],['rotation',13],
+  ['skewX',4],['skewY',5],['regX',1],['regY',2],
+  ['alpha',0.5],['visible',false],['snapToPixel',true],
+  ['transformMatrix',new c.Matrix2D(1,0,0,1,7,8)]
+]) {
+  snapshotStage[key]=value;
+  snapshotStage.update();
+  assert.equal(snapshotStage._dirtyRegionManager.fullRender,true,key);
+  snapshotStage.update();
+  assert.equal(snapshotStage._dirtyRegionManager.fullRender,false,key+' stable');
+}
+snapshotStage.dispose();
+
+// Ordinary and translated Bitmap paths use identical source cropping.
+const cropImage={width:10,height:12};
+const cropBitmap=new c.Bitmap({getImage:()=>cropImage});
+cropBitmap.x=17;cropBitmap.y=-5;
+const cropCalls=[], cropContext={drawImage(...args){cropCalls.push(args);}};
+for (const rect of [null,new c.Rectangle(2,3,4,5),new c.Rectangle(-2,-3,15,18),new c.Rectangle(8,10,5,6)]) {
+  cropBitmap.sourceRect=rect;cropCalls.length=0;
+  cropBitmap.draw(cropContext);cropBitmap._drawBitmapFast(cropContext);
+  const expected=cropCalls[0].slice();
+  const offset=rect?5:1;
+  expected[offset]+=cropBitmap.x;expected[offset+1]+=cropBitmap.y;
+  assert.deepEqual(cropCalls[1],expected);
+}
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();
