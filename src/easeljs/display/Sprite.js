@@ -164,7 +164,6 @@ import createjs from "../../createjs/createjs";
 		this._tickRequired = this._needTick = true;
 
 		// Docced in superclass
-		this._webGLRenderStyle = createjs.DisplayObject._StageGL_SPRITE;
 
 		if (frameOrAnimation != null) {
 			this.gotoAndPlay(frameOrAnimation);

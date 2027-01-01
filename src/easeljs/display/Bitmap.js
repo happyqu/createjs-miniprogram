@@ -100,7 +100,6 @@ import createjs from "../../createjs/createjs";
 
 		// private properties:
 		// Docced in superclass
-		this._webGLRenderStyle = createjs.DisplayObject._StageGL_BITMAP;
 	}
 	var p = createjs.extend(Bitmap, createjs.DisplayObject);
 

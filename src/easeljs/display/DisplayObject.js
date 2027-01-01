@@ -469,15 +469,6 @@ import createjs from "../../createjs/createjs";
 		 **/
 		this._bounds = null;
 
-		/**
-		 * Where StageGL should look for required display properties, matters only for leaf display objects. Containers
-		 * or cached objects won't use this property, it's for native display of terminal elements.
-		 * @property _webGLRenderStyle
-		 * @protected
-		 * @type {number}
-		 * @default 0
-		 */
-		this._webGLRenderStyle = DisplayObject._StageGL_NONE;
 
 		/**
 		 * Storage for the calculated position of an object in StageGL. If not using StageGL, you can null it to save memory.
@@ -519,32 +510,8 @@ import createjs from "../../createjs/createjs";
 	 **/
 	DisplayObject._snapToPixelEnabled = false; // stage.snapToPixelEnabled is temporarily copied here during a draw to provide global access.
 
-	/**
-	 * Enum like property for determining StageGL render lookup, i.e. where to expect properties.
-	 * @property _StageGL_NONE
-	 * @protected
-	 * @static
-	 * @type {number}
-	 */
-	DisplayObject._StageGL_NONE = 0;
 
-	/**
-	 * Enum like property for determining StageGL render lookup, i.e. where to expect properties.
-	 * @property _StageGL_SPRITE
-	 * @protected
-	 * @static
-	 * @type {number}
-	 */
-	DisplayObject._StageGL_SPRITE = 1;
 
-	/**
-	 * Enum like property for determining StageGL render lookup, i.e. where to expect properties.
-	 * @property _StageGL_BITMAP
-	 * @protected
-	 * @static
-	 * @type {number}
-	 */
-	DisplayObject._StageGL_BITMAP = 2;
 
 	/**
 	 * @property _hitTestCanvas
@@ -1461,7 +1428,6 @@ import createjs from "../../createjs/createjs";
 		o.hitArea = this.hitArea;
 		o.cursor = this.cursor;
 		o._bounds = this._bounds;
-		o._webGLRenderStyle = this._webGLRenderStyle;
 		return o;
 	};
 

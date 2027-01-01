@@ -662,7 +662,7 @@ snapshotStage.update(); snapshotStage.update();
 for (const [key,value] of [
   ['x',4],['y',5],['scaleX',2],['scaleY',2],['rotation',13],
   ['skewX',4],['skewY',5],['regX',1],['regY',2],
-  ['alpha',0.5],['visible',false],['snapToPixel',true],
+  ['alpha',0.5],['visible',false],['snapToPixel',!snapshotStage.snapToPixel],
   ['transformMatrix',new c.Matrix2D(1,0,0,1,7,8)]
 ]) {
   snapshotStage[key]=value;
@@ -686,6 +686,20 @@ for (const rect of [null,new c.Rectangle(2,3,4,5),new c.Rectangle(-2,-3,15,18),n
   expected[offset]+=cropBitmap.x;expected[offset+1]+=cropBitmap.y;
   assert.deepEqual(cropCalls[1],expected);
 }
+
+// Mini-program Touch supplies pixel coordinates, including the DPR factor.
+const coordinateStage=stage();
+coordinateStage.mouseMoveOutside=true;
+const coordinateEvents=[];
+coordinateStage.on('stagemousedown',e=>coordinateEvents.push([e.stageX,e.stageY,e.rawX,e.rawY]));
+coordinateStage.on('stagemousemove',e=>coordinateEvents.push([e.stageX,e.stageY,e.rawX,e.rawY]));
+assert.equal(c.Touch.enable(coordinateStage,{pixelRatio:2}),true);
+const coordinateTouch=(type,x,y)=>c.Touch.handleEvent(coordinateStage,{type,changedTouches:[{identifier:1,x,y}]});
+coordinateTouch('touchstart',10,15);
+coordinateTouch('touchmove',-2,110);
+assert.deepEqual(coordinateEvents,[[20,30,20,30],[0,199,-4,220]]);
+coordinateTouch('touchend',-2,110);
+coordinateStage.dispose();
 
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);

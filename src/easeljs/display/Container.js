@@ -178,12 +178,13 @@ import createjs from "../../createjs/createjs";
 			var child = list[i];
 			if (!child.isVisible()) { continue; }
 			if (manager && !manager.intersects(child._phase2GlobalBounds)) { continue; }
-			if (!ignoreCache && batch && child._canDrawBitmapFast && child._canDrawBitmapFast()) {
+			var fast=!ignoreCache && child._canDrawBitmapFast && child._canDrawBitmapFast();
+			if (fast && batch) {
 				i=batch.drawRun(ctx,list,i,manager)-1;
 				continue;
 			}
 			if (createjs.performance && createjs.performance._active) { createjs.performance._drawCount++; }
-			if (!ignoreCache && child._canDrawBitmapFast && child._canDrawBitmapFast()) {
+			if (fast) {
 				child._drawBitmapFast(ctx);
 				continue;
 			}

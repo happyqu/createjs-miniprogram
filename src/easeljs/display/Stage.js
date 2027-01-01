@@ -849,19 +849,7 @@ import createjs from "../../createjs/createjs";
 
 
 	// private methods:
-	/**
-	 * @method _getElementRect
-	 * @protected
-	 * @param {HTMLElement} e
-	 **/
-	p._getElementRect = function (e) {
-		return {
-			left: 0,
-			right: this.canvas.width,
-			top: 0,
-			bottom: this.canvas.height
-		};
-	};
+
 
 	/**
 	 * @method _getPointerData
@@ -933,16 +921,8 @@ import createjs from "../../createjs/createjs";
 	 * @param {Number} pageY
 	 **/
 	p._updatePointerPosition = function (id, e, pageX, pageY) {
-		var rect = this._getElementRect(this.canvas);
-		pageX -= rect.left;
-		pageY -= rect.top;
-
-		var w = this.canvas.width;
-		var h = this.canvas.height;
-		// var w = 320;
-		// var h = 341;
-		pageX /= (rect.right - rect.left) / w;
-		pageY /= (rect.bottom - rect.top) / h;
+		// Touch.handleEvent already supplies canvas-pixel coordinates.
+		var w=this.canvas.width,h=this.canvas.height;
 
 		var o = this._getPointerData(id);
 		if (o.inBounds = (pageX >= 0 && pageY >= 0 && pageX <= w - 1 && pageY <= h - 1)) {
