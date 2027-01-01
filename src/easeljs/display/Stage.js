@@ -459,23 +459,29 @@ import createjs from "../../createjs/createjs";
 	p._preparePhase2 = function() {
 		var manager=this._dirtyRegionManager, canvas=this.canvas;
 		manager.reset(canvas.width,canvas.height);
-		if (this._phase2Width!==canvas.width || this._phase2Height!==canvas.height || this._phase2Content!==this._getPhase2ContentVersion()) {
+		var content=this._getPhase2ContentVersion();
+		if (this._phase2Width!==canvas.width || this._phase2Height!==canvas.height || this._phase2Content!==content) {
 			manager.setFullRender();
-			this._phase2Width=canvas.width; this._phase2Height=canvas.height; this._phase2Content=this._getPhase2ContentVersion();
+			this._phase2Width=canvas.width; this._phase2Height=canvas.height; this._phase2Content=content;
 		}
-		if (!this.autoClear || this.drawRect) { manager.setFullRender(); }
+		var unsafeStage=!!(!this.autoClear || this.drawRect || this.shadow || this.mask || this.compositeOperation || this.filters);
 		var stageProps=this._phase2StageProps;
+		// A previous clipped/non-clearing/effect frame can leave pixels outside
+		// today's dirty rectangles, even if every child is unchanged.
+		if (unsafeStage || (stageProps && stageProps.unsafe)) { manager.setFullRender(); }
 		if (!stageProps || stageProps.x!==this.x || stageProps.y!==this.y || stageProps.scaleX!==this.scaleX ||
 			stageProps.scaleY!==this.scaleY || stageProps.rotation!==this.rotation || stageProps.skewX!==this.skewX ||
 			stageProps.skewY!==this.skewY || stageProps.regX!==this.regX || stageProps.regY!==this.regY ||
 			stageProps.alpha!==this.alpha || stageProps.visible!==this.visible || stageProps.matrix!==this._matrixSignature(this.transformMatrix) ||
-			stageProps.snapToPixelEnabled!==this.snapToPixelEnabled || this.shadow || this.mask || this.compositeOperation || this.filters) {
+			stageProps.snapToPixelEnabled!==this.snapToPixelEnabled || stageProps.snapToPixel!==this.snapToPixel ||
+			stageProps.unsafe!==unsafeStage || unsafeStage) {
 			manager.setFullRender();
 			stageProps=this._phase2StageProps=stageProps || {};
 			stageProps.x=this.x; stageProps.y=this.y; stageProps.scaleX=this.scaleX; stageProps.scaleY=this.scaleY;
 			stageProps.rotation=this.rotation; stageProps.skewX=this.skewX; stageProps.skewY=this.skewY;
 			stageProps.regX=this.regX; stageProps.regY=this.regY; stageProps.alpha=this.alpha; stageProps.visible=this.visible;
 			stageProps.matrix=this._matrixSignature(this.transformMatrix); stageProps.snapToPixelEnabled=this.snapToPixelEnabled;
+			stageProps.snapToPixel=this.snapToPixel; stageProps.unsafe=unsafeStage;
 		}
 		// Detect advanced direct edits to the public children arrays before relying
 		// on the structural flat list.
@@ -528,7 +534,12 @@ import createjs from "../../createjs/createjs";
 			// their aggregate bounds alone must not dirty the entire container.
 			if (o.children && !localTransformChanged && !contentChanged && !structureChanged) { isChanged=false; }
 			o._displayDirty=structureChanged?3:(contentChanged?2:(transformChanged?1:0));
-			if (!o._isPhase2Trackable()) { manager.setFullRender(); isChanged=true; contentChanged=true; }
+			next.trackable=o._isPhase2Trackable();
+			// Effects such as shadows may extend beyond the object's measured bounds.
+			// On removal, repaint their previous footprint as well.
+			if (!next.trackable || (previous && !previous.trackable)) {
+				manager.setFullRender(); isChanged=true; contentChanged=true;
+			}
 			if (isChanged) {
 				changed[o.id]=contentChanged || structureChanged ? 2 : (localTransformChanged ? 1 : 0);
 				if (previous && previous.hasBounds) { manager.addRect(previous); }

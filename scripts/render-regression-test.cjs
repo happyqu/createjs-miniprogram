@@ -54,14 +54,76 @@ cached._cacheManager.staticFrames = 2;
 for (let i=0;i<3;i++) cached.update();
 const cache = group.bitmapCache;
 assert.ok(group._autoCache);
-assertRedraw(cached, () => {group.x=30; group.alpha=0.5;});
+assertRedraw(cached, () => {group.x=30;});
 assert.strictEqual(group.bitmapCache,cache);
+assertRedraw(cached, () => {group.alpha=0.5;});
+assert.equal(group._autoCache,false);
+for (let i=0;i<3;i++) cached.update();
+assert.equal(group._autoCache,false);
+group.alpha=1;
+for (let i=0;i<3;i++) cached.update();
+assert.ok(group._autoCache);
 assertRedraw(cached, () => {group.children[0].x=20;});
 assert.equal(group._autoCache,false);
 for (let i=0;i<3;i++) cached.update();
 const oldScale = group.bitmapCache.scale;
 assertRedraw(cached, () => {cached.scaleX=cached.scaleY=oldScale*2;});
 assert.ok(!group._autoCache || group.bitmapCache.scale >= oldScale*2);
+
+// Removing unbounded effects or a restricted Stage render mode must repaint.
+const transitions = stage(), effectBitmap = new c.Bitmap(image);
+transitions.addChild(effectBitmap);
+transitions.update();
+for (const [target,key,value] of [
+  [effectBitmap,'shadow',new c.Shadow('#000',20,20,10)],
+  [transitions,'shadow',new c.Shadow('#000',20,20,10)],
+  [effectBitmap,'compositeOperation','destination-out'],
+  [transitions,'compositeOperation','destination-out'],
+  [effectBitmap,'mask',new c.Shape()],
+  [transitions,'mask',new c.Shape()],
+  [transitions,'drawRect',new c.Rectangle(0,0,5,5)],
+  [transitions,'autoClear',false],
+]) {
+  const old=target[key];
+  target[key]=value; transitions.update();
+  target[key]=old; transitions.update();
+  assert.equal(transitions._dirtyRegionManager.fullRender,true,key+' removal');
+  transitions.update();
+  assert.equal(transitions._dirtyRegionManager.fullRender,false,key+' stable');
+}
+transitions.dispose();
+
+const inherited = stage(), parent = new c.Container(), inner = new c.Container();
+inner.addChild(new c.Bitmap(image),new c.Bitmap(image).set({x:5}));
+parent.addChild(inner); inherited.addChild(parent);
+inherited._cacheManager.staticFrames=1;
+for (let i=0;i<3;i++) inherited.update();
+assert.ok(parent._autoCache || inner._autoCache);
+parent.alpha=0.5;
+for (let i=0;i<3;i++) inherited.update();
+assert.ok(!parent._autoCache && !inner._autoCache);
+parent.alpha=1;
+for (let i=0;i<3;i++) inherited.update();
+assert.ok(parent._autoCache || inner._autoCache);
+inherited.alpha=0.5;
+for (let i=0;i<3;i++) inherited.update();
+assert.ok(!parent._autoCache && !inner._autoCache);
+inherited.dispose();
+
+// A failed optional cache allocation must not break drawing or consume budget.
+const allocation = stage(), allocationGroup = new c.Container();
+allocationGroup.addChild(new c.Bitmap(image));
+allocation.addChild(allocationGroup);
+allocation._cacheManager.staticFrames=1;
+allocation.update();
+const originalCreate=c.createCanvas;
+try {
+  c.createCanvas=()=>{throw new Error('simulated allocation failure');};
+  assert.doesNotThrow(()=>allocation.update());
+  assert.equal(allocationGroup._autoCache,false);
+  assert.equal(allocationGroup.bitmapCache,undefined);
+  assert.equal(allocation._cacheManager.totalCachePixels,0);
+} finally { c.createCanvas=originalCreate; allocation.dispose(); }
 
 const unsafe = stage(), unsafeGroup = new c.Container(), unknown = new c.Shape();
 unknown.graphics.append({exec(ctx) {ctx.drawImage(image,80,0);}});

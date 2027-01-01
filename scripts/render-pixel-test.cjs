@@ -70,5 +70,39 @@ for (const s of [a,b]) {s.stage.scaleX=s.stage.scaleY=2;}
 compare(a,b,'DPR change');
 for (let i=0;i<4;i++) compare(a,b,`DPR cache warmup ${i}`);
 a.stage.dispose(); b.stage.dispose();
+
+// On an opaque Stage, a flattened group can be reused for translations.
+// With inherited transparency, source-over must still happen per child.
+function alphaScene() {
+  const canvas=createCanvas(160,120), stage=new c.Stage(canvas);
+  stage.tickOnUpdate=false; stage._cacheManager.staticFrames=1;
+  const image=createCanvas(20,20), ctx=image.getContext('2d');
+  ctx.fillStyle='#f00'; ctx.fillRect(0,0,20,20);
+  const outer=new c.Container(), inner=new c.Container();
+  inner.addChild(new c.Bitmap(image),new c.Bitmap(image).set({x:10}));
+  outer.addChild(inner); stage.addChild(outer);
+  return {stage,canvas,outer,inner};
+}
+const alphaA=alphaScene(), alphaB=alphaScene();
+for (let i=0;i<4;i++) compare(alphaA,alphaB,'alpha warmup '+i);
+assert.ok(alphaA.outer._autoCache || alphaA.inner._autoCache);
+for (const s of [alphaA,alphaB]) s.outer.alpha=0.5;
+for (let i=0;i<4;i++) compare(alphaA,alphaB,'inherited container alpha '+i);
+assert.ok(!alphaA.outer._autoCache && !alphaA.inner._autoCache);
+for (const s of [alphaA,alphaB]) {s.outer.alpha=1;s.stage.alpha=0.5;}
+for (let i=0;i<4;i++) compare(alphaA,alphaB,'inherited Stage alpha '+i);
+for (const s of [alphaA,alphaB]) {s.stage.alpha=1;s.stage.shadow=new c.Shadow('#000',35,10,5);}
+compare(alphaA,alphaB,'Stage shadow');
+for (const s of [alphaA,alphaB]) s.stage.shadow=null;
+compare(alphaA,alphaB,'removed Stage shadow');
+for (const s of [alphaA,alphaB]) s.inner.shadow=new c.Shadow('#000',35,10,5);
+compare(alphaA,alphaB,'object shadow');
+for (const s of [alphaA,alphaB]) s.inner.shadow=null;
+compare(alphaA,alphaB,'removed object shadow');
+for (const s of [alphaA,alphaB]) {s.stage.drawRect=new c.Rectangle(0,0,5,5);s.inner.x=70;}
+compare(alphaA,alphaB,'restricted draw');
+for (const s of [alphaA,alphaB]) s.stage.drawRect=null;
+compare(alphaA,alphaB,'removed drawRect');
+alphaA.stage.dispose(); alphaB.stage.dispose();
 c.performance.phase2=true;
 console.log('Canvas2D optimized/full-render pixel comparisons passed');

@@ -159,7 +159,9 @@ stage.cacheBudgetPixels = 2048 * 2048;
 // 设置为 0 关闭自动缓存；脏区域优化仍可使用。
 ```
 
-平移和透明度变化会复用缓存；内容变化或采样密度增加时释放缓存。
+平移可复用缓存；内容变化或采样密度增加时释放缓存。为了保持逐对象透明度及合成语义，
+自身或祖先使用非完全不透明的 alpha、阴影、遮罩、滤镜或混合模式时不启用自动缓存。
+可选缓存生成失败时回退到普通绘制。手动缓存不受此规则影响。
 复杂 Graphics 默认检查 command 属性以兼容直接编辑。如果只通过 Graphics API
 修改内容，可设置 `shape.graphics.trackCommandChanges = false` 来减少逐帧扫描；
 此后直接编辑 command 时必须调用 `shape.invalidate()`。
