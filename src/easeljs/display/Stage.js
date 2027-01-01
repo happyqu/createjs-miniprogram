@@ -211,7 +211,6 @@ import createjs from "../../createjs/createjs";
 		 * @protected
 		 * @type Number
 		 **/
-		this._mouseOverIntervalID = null;
 
 		/**
 		 * @property _nextStage
@@ -245,7 +244,6 @@ import createjs from "../../createjs/createjs";
 
 		// initialize:
 		// this.enableDOMEvents(true);
-		this.enableDOMEvents(false);
 	}
 	var p = createjs.extend(Stage, createjs.Container);
 
@@ -645,8 +643,6 @@ import createjs from "../../createjs/createjs";
 		try { createjs.Touch.disable(this); }
 		finally {
 			// A user pressup listener may dispose recursively or throw.
-			this.enableMouseOver(0);
-			this.enableDOMEvents(false);
 			if (this._prevStage && this._prevStage._nextStage===this) { this._prevStage.nextStage=null; }
 			this.nextStage=null;
 			this._prevStage=null;
@@ -656,7 +652,7 @@ import createjs from "../../createjs/createjs";
 			this.removeAllChildren();
 			this.removeAllEventListeners();
 			this._stageRenderList.length=0; this._renderList.length=0; this._tickList.length=0;
-			this._pointerData={}; this._primaryPointerID=null; this._mouseOverTarget=null;
+			this._pointerData={}; this._primaryPointerID=null;
 			this.canvas=this.ctx=null;
 			this._disposing=false;
 		}
@@ -825,105 +821,12 @@ import createjs from "../../createjs/createjs";
 		return dataURL;
 	};
 
-	/**
-	 * Enables or disables (by passing a frequency of 0) mouse over ({{#crossLink "DisplayObject/mouseover:event"}}{{/crossLink}}
-	 * and {{#crossLink "DisplayObject/mouseout:event"}}{{/crossLink}}) and roll over events ({{#crossLink "DisplayObject/rollover:event"}}{{/crossLink}}
-	 * and {{#crossLink "DisplayObject/rollout:event"}}{{/crossLink}}) for this stage's display list. These events can
-	 * be expensive to generate, so they are disabled by default. The frequency of the events can be controlled
-	 * independently of mouse move events via the optional `frequency` parameter.
-	 *
-	 * <h4>Example</h4>
-	 *
-	 *      var stage = new createjs.Stage("canvasId");
-	 *      stage.enableMouseOver(10); // 10 updates per second
-	 *
-	 * @method enableMouseOver
-	 * @param {Number} [frequency=20] Optional param specifying the maximum number of times per second to broadcast
-	 * mouse over/out events. Set to 0 to disable mouse over events completely. Maximum is 50. A lower frequency is less
-	 * responsive, but uses less CPU.
-	 **/
-	p.enableMouseOver = function (frequency) {
-		if (this._mouseOverIntervalID) {
-			clearInterval(this._mouseOverIntervalID);
-			this._mouseOverIntervalID = null;
-			if (frequency == 0) {
-				this._testMouseOver(true);
-			}
-		}
-		if (frequency == null) {
-			frequency = 20;
-		} else if (frequency <= 0) {
-			return;
-		}
-		var o = this;
-		this._mouseOverIntervalID = setInterval(function () {
-			o._testMouseOver();
-		}, 1000 / Math.min(50, frequency));
-	};
+	/** Browser-only compatibility no-op. @method enableMouseOver */
+	// Browser-only API retained for Animate exports. Use Touch.handleEvent().
+	p.enableMouseOver = function () {};
 
-	/**
-	 * Enables or disables the event listeners that stage adds to DOM elements (window, document and canvas). It is good
-	 * practice to disable events when disposing of a Stage instance, otherwise the stage will continue to receive
-	 * events from the page.
-	 *
-	 * When changing the canvas property you must disable the events on the old canvas, and enable events on the
-	 * new canvas or mouse events will not work as expected. For example:
-	 *
-	 *      myStage.enableDOMEvents(false);
-	 *      myStage.canvas = anotherCanvas;
-	 *      myStage.enableDOMEvents(true);
-	 *
-	 * @method enableDOMEvents
-	 * @param {Boolean} [enable=true] Indicates whether to enable or disable the events. Default is true.
-	 **/
-	p.enableDOMEvents = function (enable) {
-	
-		if (enable == null) {
-			enable = true;
-		}
-		var n, o, ls = this._eventListeners;
-		if (!enable && ls) {
-			for (n in ls) {
-				o = ls[n];
-				o.t.removeEventListener(n, o.f, false);
-			}
-			this._eventListeners = null;
-		} else if (enable && !ls && this.canvas) {
-			// var t = window.addEventListener ? window : document;
-			var t = this.canvas;
-			var _this = this;
-			ls = this._eventListeners = {};
-			ls["mouseup"] = {
-				t: t,
-				f: function (e) {
-					_this._handleMouseUp(e)
-				}
-			};
-			ls["mousemove"] = {
-				t: t,
-				f: function (e) {
-					_this._handleMouseMove(e)
-				}
-			};
-			ls["dblclick"] = {
-				t: this.canvas,
-				f: function (e) {
-					_this._handleDoubleClick(e)
-				}
-			};
-			ls["mousedown"] = {
-				t: this.canvas,
-				f: function (e) {
-					_this._handleMouseDown(e)
-				}
-			};
-
-			for (n in ls) {
-				o = ls[n];
-				o.t.addEventListener(n, o.f, false);
-			}
-		}
-	};
+	/** Browser-only compatibility no-op. @method enableDOMEvents */
+	p.enableDOMEvents = p.enableMouseOver;
 
 	/**
 	 * Stage instances cannot be cloned.
@@ -1150,87 +1053,8 @@ import createjs from "../../createjs/createjs";
 		}
 	};
 
-	/**
-	 * @method _testMouseOver
-	 * @param {Boolean} clear If true, clears the mouseover / rollover (ie. no target)
-	 * @param {Stage} owner Indicates that the event has already been captured & handled by the indicated stage.
-	 * @param {Stage} eventTarget The stage that the cursor is actively over.
-	 * @protected
-	 **/
-	p._testMouseOver = async function (clear, owner, eventTarget) {
-		if (this._prevStage && owner === undefined) {
-			return;
-		} // redundant listener.
-
-		var nextStage = this._nextStage;
-		if (!this._mouseOverIntervalID) {
-			// not enabled for mouseover, but should still relay the event.
-			nextStage && nextStage._testMouseOver(clear, owner, eventTarget);
-			return;
-		}
-		var o = this._getPointerData(-1);
-		// only update if the mouse position has changed. This provides a lot of optimization, but has some trade-offs.
-		if (!o || (!clear && this.mouseX == this._mouseOverX && this.mouseY == this._mouseOverY && this.mouseInBounds)) {
-			return;
-		}
-
-		var e = o.posEvtObj;
-		var isEventTarget = eventTarget || e && (e.target == this.canvas);
-		var target = null,
-			common = -1,
-			cursor = "",
-			t, i, l;
-
-		if (!owner && (clear || this.mouseInBounds && isEventTarget)) {
-			target = await this._getObjectsUnderPoint(this.mouseX, this.mouseY, null, true);
-			this._mouseOverX = this.mouseX;
-			this._mouseOverY = this.mouseY;
-		}
-
-		var oldList = this._mouseOverTarget || [];
-		var oldTarget = oldList[oldList.length - 1];
-		var list = this._mouseOverTarget = [];
-
-		// generate ancestor list and check for cursor:
-		t = target;
-		while (t) {
-			list.unshift(t);
-			if (!cursor) {
-				cursor = t.cursor;
-			}
-			t = t.parent;
-		}
-		this.canvas.style.cursor = cursor;
-		if (!owner && eventTarget) {
-			eventTarget.canvas.style.cursor = cursor;
-		}
-
-		// find common ancestor:
-		for (i = 0, l = list.length; i < l; i++) {
-			if (list[i] != oldList[i]) {
-				break;
-			}
-			common = i;
-		}
-
-		if (oldTarget != target) {
-			this._dispatchMouseEvent(oldTarget, "mouseout", true, -1, o, e, target);
-		}
-
-		for (i = oldList.length - 1; i > common; i--) {
-			this._dispatchMouseEvent(oldList[i], "rollout", false, -1, o, e, target);
-		}
-
-		for (i = list.length - 1; i > common; i--) {
-			this._dispatchMouseEvent(list[i], "rollover", false, -1, o, e, oldTarget);
-		}
-
-		if (oldTarget != target) {
-			this._dispatchMouseEvent(target, "mouseover", true, -1, o, e, oldTarget);
-		}
-
-		nextStage && nextStage._testMouseOver(clear, owner || target && this, eventTarget || isEventTarget && this);
-	};
+	/** Browser-only compatibility no-op. @method _testMouseOver */
+	p._testMouseOver = p.enableMouseOver;
 
 	/**
 	 * @method _handleDoubleClick

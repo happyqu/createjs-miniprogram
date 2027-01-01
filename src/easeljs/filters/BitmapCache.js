@@ -145,7 +145,6 @@ import createjs from "../../createjs/createjs";
 		 * @type {number}
 		 * @private
 		 */
-		this._filterCount = 0;
 
 		/**
 		 * The relative offset of the filter's x position, used for drawing the cache onto its container.
@@ -196,7 +195,6 @@ import createjs from "../../createjs/createjs";
 		 * @type {StageGL}
 		 * @protected
 		 */
-		this._stageGL = null;
 
 		/**
 		 * The cacheID when a DataURL was requested.
@@ -249,7 +247,6 @@ import createjs from "../../createjs/createjs";
 		 * @property _counterMatrix
 		 * @type {Matrix2D}
 		 */
-		this._counterMatrix = null;
 
 		/**
 		 * One of the major render buffers used in composite blending and filter drawing. Do not expect this to always be the same object.
@@ -257,7 +254,6 @@ import createjs from "../../createjs/createjs";
 		 * @property _bufferTextureOutput
 		 * @type {WebGLTexture}
 		 */
-		this._bufferTextureOutput = null;
 
 		/**
 		 * One of the major render buffers used in composite blending and filter drawing. Do not expect this to always be the same object.
@@ -265,7 +261,6 @@ import createjs from "../../createjs/createjs";
 		 * @property _bufferTextureConcat
 		 * @type {WebGLTexture}
 		 */
-		this._bufferTextureConcat = null;
 
 		/**
 		 * One of the major render buffers used only for composite blending draws.
@@ -273,7 +268,6 @@ import createjs from "../../createjs/createjs";
 		 * @property _bufferTextureTemp
 		 * @type {WebGLTexture}
 		 */
-		this._bufferTextureTemp = null;
 	}
 	var p = BitmapCache.prototype;
 
@@ -465,30 +459,9 @@ import createjs from "../../createjs/createjs";
 
 		this._drawWidth = Math.ceil(this.width * this.scale) + filterBounds.width;
 		this._drawHeight = Math.ceil(this.height * this.scale) + filterBounds.height;
-		this._filterCount = this.target.filters && this.target.filters.reduce(BitmapCache.filterCounter, 0);
 
 		if (!surface || this._drawWidth !== surface.width || this._drawHeight !== surface.height) {
 			this._updateSurface();
-		}
-
-		if (this._stageGL) {
-			if (this._bufferTextureOutput === null) {
-				this._bufferTextureOutput = this._stageGL.getRenderBufferTexture(this._drawWidth, this._drawHeight);
-			} else {
-				this._stageGL.resizeTexture(this._bufferTextureOutput, this._drawWidth, this._drawHeight);
-			}
-
-			if (this._cacheCanvas === null) {
-				this._cacheCanvas = this._bufferTextureOutput;
-				this.disabled = this._disabled;
-			}
-			if (this._filterCount >= 1) {
-				if (this._bufferTextureConcat === null) {
-					this._bufferTextureConcat = this._stageGL.getRenderBufferTexture(this._drawWidth, this._drawHeight);
-				} else {
-					this._stageGL.resizeTexture(this._bufferTextureConcat, this._drawWidth, this._drawHeight);
-				}
-			}
 		}
 
 		this._filterOffX = filterBounds.x;
@@ -506,25 +479,6 @@ import createjs from "../../createjs/createjs";
 	 * @method release
 	 **/
 	p.release = function () {
-		// if (this._stageGL) {
-		// 	if (this._bufferTextureOutput !== null) {
-		// 		this._stageGL._killTextureObject(this._bufferTextureOutput);
-		// 	}
-		// 	if (this._bufferTextureConcat !== null) {
-		// 		this._stageGL._killTextureObject(this._bufferTextureConcat);
-		// 	}
-		// 	if (this._bufferTextureTemp !== null) {
-		// 		this._stageGL._killTextureObject(this._bufferTextureTemp);
-		// 	}
-		// 	// set the context to none and let the garbage collector get the rest when the canvas itself gets removed
-		// 	this._stageGL = false;
-		// } else {
-			var stage = this.target.stage;
-			// if (stage instanceof createjs.StageGL) {
-			// 	stage.releaseTexture(this._cacheCanvas);
-			// }
-		// }
-
 		this.disabled = true;
 		this.target = this._cacheCanvas = null;
 		this.cacheID = this._cacheDataURLID = this._cacheDataURL = undefined;
@@ -588,17 +542,7 @@ import createjs from "../../createjs/createjs";
 	 * Fetch the correct filter in order, complicated by multipass filtering.
 	 * @param {Number} lookup The filter in the list to return
 	 */
-	p._getGLFilter = function (lookup) {
-		if (this.target.filters === null || lookup < 0) {
-			return undefined;
-		}
-		var i = 0;
-		var result = this.target.filters[i];
-		while (result && --lookup >= 0) {
-			result = result._multiPass ? result._multiPass : this.target.filters[++i];
-		}
-		return result;
-	};
+
 
 	// private methods:
 	/**
@@ -630,29 +574,19 @@ import createjs from "../../createjs/createjs";
 	 * @protected
 	 **/
 	p._drawToCache = function (compositeOperation) {
-		var surface = this._cacheCanvas;
-		var target = this.target;
-		var webGL = this._stageGL;
-
-		if (webGL) {
-			webGL.cacheDraw(target, this);
-		} else {
-			var ctx = surface.getContext("2d");
-
-			if (!compositeOperation) {
-				ctx.clearRect(0, 0, this._drawWidth + 1, this._drawHeight + 1);
-			}
-
-			ctx.save();
-			ctx.globalCompositeOperation = compositeOperation;
-			ctx.setTransform(this.scale, 0, 0, this.scale, -this._filterOffX, -this._filterOffY);
-			ctx.translate(-this.x, -this.y);
-			target.draw(ctx, true);
-			ctx.restore();
-
-			if (target.filters && target.filters.length) {
-				this._applyFilters(ctx);
-			}
+		var surface = this._cacheCanvas, target = this.target;
+		var ctx = surface.getContext("2d");
+		if (!compositeOperation) {
+			ctx.clearRect(0, 0, this._drawWidth + 1, this._drawHeight + 1);
+		}
+		ctx.save();
+		ctx.globalCompositeOperation = compositeOperation;
+		ctx.setTransform(this.scale, 0, 0, this.scale, -this._filterOffX, -this._filterOffY);
+		ctx.translate(-this.x, -this.y);
+		target.draw(ctx, true);
+		ctx.restore();
+		if (target.filters && target.filters.length) {
+			this._applyFilters(ctx);
 		}
 		surface._invalid = true;
 	};

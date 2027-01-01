@@ -210,5 +210,5 @@ npm run size
 ## 兼容性
 
 - 运行环境需要微信小程序提供 `wx.createOffscreenCanvas`。
-- 仅支持 Canvas2D，不包含 DOM 和 StageGL/WebGL 实现。
+- 仅支持微信小程序 Canvas2D，不包含 DOM 和 StageGL/WebGL 实现。`Stage.enableDOMEvents()`、`Stage.enableMouseOver()` 为 Animate 导出代码保留空实现；交互通过 `Touch.handleEvent()` 接入。
 - 默认完整入口使用 `/tweenjs`；lite 入口使用 `/lite/animation`，两组入口不要混用。
