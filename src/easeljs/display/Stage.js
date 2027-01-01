@@ -597,7 +597,10 @@ import createjs from "../../createjs/createjs";
 			var state=states[id];
 			if (state.seen===frame) { continue; }
 			if (state.hasBounds && state.trackable) { manager.addRect(state); } else { manager.setFullRender(); }
-			if (state.object) { this._cacheManager.release(state.object); }
+			if (state.object) {
+				this._cacheManager.release(state.object);
+				if (state.object._phase2GlobalBounds===state) { state.object._phase2GlobalBounds=null; }
+			}
 			delete states[id];
 		}
 		if (this._phase2FirstRender) { manager.setFullRender(); this._phase2FirstRender=false; }
@@ -645,14 +648,16 @@ import createjs from "../../createjs/createjs";
 	p._disablePhase2 = function() {
 		for (var id in this._phase2States) {
 			var state=this._phase2States[id];
-			if (state.object) { this._cacheManager.release(state.object); }
+			if (state.object) {
+				this._cacheManager.release(state.object);
+				if (state.object._phase2GlobalBounds===state) { state.object._phase2GlobalBounds=null; }
+			}
 		}
 		this._phase2States={};
 		this._phase2FirstRender=true;
 		this._phase2StageVersion=-1;
 		this._phase2StageProps=null;
 		this._phase2WasEnabled=false;
-		this._cacheManager.cacheObjectCount=0;
 		this._cacheManager.clear();
 	};
 

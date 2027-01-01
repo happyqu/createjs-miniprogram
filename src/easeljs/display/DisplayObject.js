@@ -877,6 +877,8 @@ import createjs from "../../createjs/createjs";
 	 * @param {Object} [options=undefined] Specify additional parameters for the cache logic
 	 **/
 	p.cache = function(x, y, width, height, scale, options) {
+		// An explicit cache is outside the automatic cache budget.
+		this._releaseAutoCache();
 		if (!this.bitmapCache){
 			this.bitmapCache = new createjs.BitmapCache();
 		} else {
@@ -919,6 +921,7 @@ import createjs from "../../createjs/createjs";
 	 * @method uncache
 	 **/
 	p.uncache = function() {
+		this._releaseAutoCache();
 		if (this.bitmapCache) {
 			this.bitmapCache.release();
 			this.bitmapCache = undefined;

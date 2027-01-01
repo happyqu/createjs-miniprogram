@@ -427,6 +427,58 @@ explicitGroup.getBounds=function(){return new c.Rectangle(0,0,60,60);};
 explicitStage.update(); assert.equal(explicitStage._phase2States[explicitGroup.id].aggregate,false);
 explicitStage.dispose();
 
+// Automatic cache allocation is bounded and stable parents take priority.
+const allocationStage=stage(), allocationRoot=new c.Container();
+allocationStage._cacheManager.staticFrames=1;
+for (let i=0;i<8;i++) {
+  const shape=new c.Shape(); shape.graphics.beginFill('#123').drawRect(i*12,0,8,8);
+  allocationRoot.addChild(shape);
+}
+allocationStage.addChild(allocationRoot);
+allocationStage.update();
+const createSurface=c.createCanvas;
+let createdSurfaces=0;
+try {
+  c.createCanvas=(...args)=>{createdSurfaces++;return createSurface(...args);};
+  allocationStage.update();
+  assert.equal(createdSurfaces,1);
+  assert.ok(allocationRoot._autoCache);
+  assert.ok(allocationRoot.children.every(o=>!o._autoCache));
+} finally {c.createCanvas=createSurface;allocationStage.dispose();}
+
+const cappedStage=stage(); cappedStage._cacheManager.staticFrames=1;
+for (let i=0;i<12;i++) {
+  const shape=new c.Shape(); shape.graphics.beginFill('#123').drawRect(0,0,6,6);
+  shape.x=i*10; cappedStage.addChild(shape);
+}
+cappedStage.update();
+try {
+  c.createCanvas=(...args)=>{createdSurfaces++;return createSurface(...args);};
+  const counts=[];
+  for (let i=0;i<3;i++) {createdSurfaces=0;cappedStage.update();counts.push(createdSurfaces);}
+  assert.deepEqual(counts,[4,4,4]);
+  assert.equal(cappedStage._cacheManager.cacheObjectCount,12);
+} finally {c.createCanvas=createSurface;cappedStage.dispose();}
+
+const ownerStage=stage(), ownedShape=new c.Shape();
+ownerStage._cacheManager.staticFrames=1;
+ownedShape.graphics.beginFill('#123').drawRect(0,0,20,20);
+ownerStage.addChild(ownedShape);ownerStage.update();ownerStage.update();
+assert.ok(ownedShape._autoCache);
+ownedShape.cache(0,0,20,20);
+assert.equal(ownedShape._autoCache,false);
+assert.equal(ownerStage._cacheManager.totalCachePixels,0);
+assert.equal(ownerStage._cacheManager.cacheObjectCount,0);
+assert.ok(ownedShape.cacheCanvas);
+const appCache=ownedShape.bitmapCache;
+ownerStage.update();assert.strictEqual(ownedShape.bitmapCache,appCache);
+ownedShape.uncache();ownerStage.update();ownerStage.update();
+assert.ok(ownedShape._autoCache);
+ownedShape.uncache();
+assert.equal(ownerStage._cacheManager.totalCachePixels,0);
+assert.equal(ownerStage._cacheManager.cacheObjectCount,0);
+ownerStage.dispose();assert.equal(ownedShape._phase2GlobalBounds,null);
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();
