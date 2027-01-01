@@ -48,6 +48,27 @@ assert.equal(typeof createjs.Tween, "function");
 assert.equal(typeof createjs.Timeline, "function");
 assert.equal(typeof createjs.Ease.quadOut, "function");
 assert.ok(createjs.globalDispatcher instanceof createjs.EventDispatcher);
+
+// Both plugin registries retain priority and equal-priority insertion order.
+{
+  const previousPlugins = createjs.Tween._plugins;
+  const plugins = [
+    {ID:"a", priority:2}, {ID:"b", priority:-1},
+    {ID:"c", priority:2}, {ID:"d"}
+  ];
+  try {
+    createjs.Tween._plugins = [];
+    for (const plugin of plugins) createjs.Tween._installPlugin(plugin);
+    assert.deepEqual(createjs.Tween._plugins.map(p => p.ID), ["b","d","a","c"]);
+    createjs.Tween._plugins = [];
+    const tween = createjs.Tween.get({}, {paused:true});
+    for (const plugin of plugins) tween._addPlugin(plugin);
+    tween._addPlugin(plugins[0]);
+    assert.deepEqual(tween._plugins.map(p => p.ID), ["b","d","a","c"]);
+  } finally {
+    createjs.Tween._plugins = previousPlugins;
+  }
+}
 assert.deepEqual(
   {
     width: createjs.createCanvas(2, 3).width,

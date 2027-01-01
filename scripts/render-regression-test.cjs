@@ -701,6 +701,11 @@ assert.deepEqual(coordinateEvents,[[20,30,20,30],[0,199,-4,220]]);
 coordinateTouch('touchend',-2,110);
 coordinateStage.dispose();
 
+// The generated map must decode every Animate Base64 command character.
+const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+assert.equal(Object.keys(c.Graphics.BASE_64).length,64);
+for(let i=0;i<64;i++) assert.equal(c.Graphics.BASE_64[alphabet[i]],i);
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();
