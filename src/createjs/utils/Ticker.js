@@ -615,7 +615,11 @@ import createjs from "../createjs";
 			}
 		}
 		Ticker._raf = false;
-		Ticker._timerId = setTimeout(Ticker._handleTimeout, Ticker._interval);
+		var generation=Ticker._generation || 0;
+		Ticker._timerId = setTimeout(function() {
+			if (generation !== (Ticker._generation || 0)) { return; }
+			Ticker._handleTimeout();
+		}, Ticker._interval);
 	};
 
 	/**

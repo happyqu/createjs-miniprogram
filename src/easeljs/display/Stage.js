@@ -392,7 +392,9 @@ import createjs from "../../createjs/createjs";
 		if (perf) { perf._active=!!measure; perf._drawCount=perf._canvasDrawCalls=0; }
 		var updateStart=measure ? perf._now() : 0;
 		if (this.tickOnUpdate) { this.tick(props); }
-		if (this.dispatchEvent("drawstart", false, true) === false) { if (perf) { perf._active=false; } return; }
+		if (!this.canvas || this.dispatchEvent("drawstart", false, true) === false || !this.canvas) {
+			if (perf) { perf._active=false; } return;
+		}
 		var phase2=perf && perf.phase2 !== false;
 		if (phase2) { this._phase2WasEnabled=true; }
 		else if (this._phase2WasEnabled) { this._disablePhase2(); }
@@ -633,15 +635,26 @@ import createjs from "../../createjs/createjs";
 
 	/** Release internal render state when a page is unloaded. */
 	p.dispose = function() {
-		createjs.Touch.disable(this);
-		this.enableMouseOver(0);
-		this._disablePhase2();
-		this.uncache();
-		this.removeAllChildren();
-		this.removeAllEventListeners();
-		this._stageRenderList.length=0; this._renderList.length=0; this._tickList.length=0;
-		this._pointerData={}; this._primaryPointerID=null;
-		this.canvas=this.ctx=null;
+		if (this._disposing || !this.canvas) { return; }
+		this._disposing=true;
+		try { createjs.Touch.disable(this); }
+		finally {
+			// A user pressup listener may dispose recursively or throw.
+			this.enableMouseOver(0);
+			this.enableDOMEvents(false);
+			if (this._prevStage && this._prevStage._nextStage===this) { this._prevStage.nextStage=null; }
+			this.nextStage=null;
+			this._prevStage=null;
+			if (createjs.Ticker) { createjs.Ticker.removeEventListener("tick",this); }
+			this._disablePhase2();
+			this.uncache();
+			this.removeAllChildren();
+			this.removeAllEventListeners();
+			this._stageRenderList.length=0; this._renderList.length=0; this._tickList.length=0;
+			this._pointerData={}; this._primaryPointerID=null; this._mouseOverTarget=null;
+			this.canvas=this.ctx=null;
+			this._disposing=false;
+		}
 	};
 
 	/** Releases every internal optimization artifact for the documented fallback. @private */
@@ -1059,23 +1072,28 @@ import createjs from "../../createjs/createjs";
 	 * @param {Stage} owner Indicates that the event has already been captured & handled by the indicated stage.
 	 **/
 	p._handlePointerUp = function (id, e, clear, owner, cancelled) {
-		var nextStage = this._nextStage, o = this._getPointerData(id);
-		if (this._prevStage && owner === undefined) { return; } // redundant listener.
-		
-		var target=null, oTarget = o.target;
-		if (!owner && (oTarget || nextStage)) { target = this._getObjectsUnderPoint(o.x, o.y, null, true); }
-		
-		if (o.down) { this._dispatchMouseEvent(this, "stagemouseup", false, id, o, e, target); o.down = false; }
-		
-		if (!cancelled && o.inBounds && target == oTarget) { this._dispatchMouseEvent(oTarget, "click", true, id, o, e); }
-		this._dispatchMouseEvent(oTarget, "pressup", true, id, o, e);
-		
-		if (clear) {
-			if (id==this._primaryPointerID) { this._primaryPointerID = null; }
-			delete(this._pointerData[id]);
-		} else { o.target = null; }
-		
-		nextStage&&nextStage._handlePointerUp(id, e, clear, owner || target && this, cancelled);
+		if (!this.canvas || (this._prevStage && owner === undefined)) { return; }
+		var nextStage=this._nextStage, o=this._getPointerData(id), target=null, oTarget=o.target;
+		try {
+			// Cancellation releases the captured target without another hit test.
+			if (!cancelled && !owner && (oTarget || nextStage)) { target=this._getObjectsUnderPoint(o.x,o.y,null,true); }
+			if (o.down) {
+				o.down=false;
+				this._dispatchMouseEvent(this,"stagemouseup",false,id,o,e,target);
+			}
+			if (this.canvas && !cancelled && o.inBounds && target==oTarget) {
+				this._dispatchMouseEvent(oTarget,"click",true,id,o,e);
+			}
+			if (this.canvas) { this._dispatchMouseEvent(oTarget,"pressup",true,id,o,e); }
+		} finally {
+			if (clear) {
+				if (id==this._primaryPointerID) { this._primaryPointerID=null; }
+				delete this._pointerData[id];
+			} else { o.target=null; }
+		}
+		if (nextStage && nextStage===this._nextStage) {
+			nextStage._handlePointerUp(id,e,clear,owner || target && this,cancelled);
+		}
 	};
 
 	/**
@@ -1097,6 +1115,7 @@ import createjs from "../../createjs/createjs";
 	 * @param {Stage} owner Indicates that the event has already been captured & handled by the indicated stage.
 	 **/
 	p._handlePointerDown = function (id, e, pageX, pageY, owner) {
+		if (!this.canvas || this._disposing) { return; }
 		// if (this.preventSelection) {
 		// 	e.preventDefault();
 		// }
@@ -1116,12 +1135,14 @@ import createjs from "../../createjs/createjs";
 		}
 
 		if (o.inBounds) {
-			this._dispatchMouseEvent(this, "stagemousedown", false, id, o, e, target);
-			o.down = true;
+			o.down=true;
+			this._dispatchMouseEvent(this,"stagemousedown",false,id,o,e,target);
 		}
-		this._dispatchMouseEvent(target, "mousedown", true, id, o, e);
-
-		nextStage && nextStage._handlePointerDown(id, e, pageX, pageY, owner || target && this);
+		if (!this.canvas || this._pointerData[id]!==o) { return; }
+		this._dispatchMouseEvent(target,"mousedown",true,id,o,e);
+		if (this.canvas && this._pointerData[id]===o && nextStage && nextStage===this._nextStage) {
+			nextStage._handlePointerDown(id,e,pageX,pageY,owner || target && this);
+		}
 	};
 
 	/**

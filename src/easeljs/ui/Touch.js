@@ -41,28 +41,40 @@ import createjs from "../../createjs/createjs.js"
 	}
 
 	Touch.disable = function (stage) {
-		if (!stage || !stage.__touch) {
+		var props=stage && stage.__touch
+		if (!props || props.disabling) {
 			return false
 		}
-		var pointers=stage.__touch.pointers
-		for (var id in pointers) { Touch._handleEnd(stage, Number(id), {type:"touchcancel"}) }
-		delete stage.__touch
+		props.disabling=true
+		var error, failed=false
+		try {
+			for (var id in props.pointers) {
+				try { Touch._handleEnd(stage, Number(id), {type:"touchcancel"}) }
+				catch (e) { if (!failed) { failed=true; error=e } }
+			}
+		} finally {
+			if (stage.__touch===props) { delete stage.__touch }
+		}
+		if (failed) { throw error }
 		return true
 	}
 
 	Touch.handleEvent = function (stage, event) {
-		if (!stage || !stage.__touch || !event) {
+		var props=stage && stage.__touch
+		if (!props || props.disabling || !stage.canvas || !event) {
 			return false
 		}
 
-		if (stage.__touch.preventDefault && typeof event.preventDefault === "function") {
+		if (props.preventDefault && typeof event.preventDefault === "function") {
 			event.preventDefault()
 		}
 
 		var touches = event.changedTouches || []
 		var type = event.type
-		var pixelRatio = stage.__touch.pixelRatio
+		var pixelRatio = props.pixelRatio
 		for (var i = 0; i < touches.length; i++) {
+			// User handlers can disable/re-enable touch or dispose the Stage.
+			if (stage.__touch!==props || props.disabling || !stage.canvas) { break }
 			var touch = touches[i]
 			var id = touch.identifier == null ? i : touch.identifier
 			var x = typeof touch.x === "number" ? touch.x : null
@@ -77,7 +89,7 @@ import createjs from "../../createjs/createjs.js"
 					Touch._handleMove(stage, id, event, x * pixelRatio, y * pixelRatio)
 				}
 			} else if (type === "touchend" || type === "touchcancel") {
-				if (x != null && y != null && stage.__touch.pointers[id] && stage._updatePointerPosition) {
+				if (x != null && y != null && props.pointers[id] && stage._updatePointerPosition) {
 					stage._updatePointerPosition(id, event, x * pixelRatio, y * pixelRatio)
 				}
 				Touch._handleEnd(stage, id, event)

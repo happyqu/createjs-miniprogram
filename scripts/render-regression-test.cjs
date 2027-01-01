@@ -516,6 +516,78 @@ try {
   assert.equal(hitContext.globalAlpha,1);
 } finally {hitContext.getImageData=oldRead;hitStage.dispose();}
 
+// Cancelled touches release capture without a second raster hit.
+const cancelStage=stage(), cancelTarget=new c.Bitmap(image);
+cancelStage.addChild(cancelTarget);
+let cancelHits=0, cancelUps=0;
+cancelStage._getObjectsUnderPoint=()=>{cancelHits++;return cancelTarget;};
+cancelTarget.on('pressup',()=>cancelUps++);
+c.Touch.enable(cancelStage);
+c.Touch.handleEvent(cancelStage,{type:'touchstart',changedTouches:[{identifier:1,x:2,y:2}]});
+c.Touch.handleEvent(cancelStage,{type:'touchcancel',changedTouches:[{identifier:1,x:2,y:2}]});
+assert.equal(cancelHits,1);assert.equal(cancelUps,1);
+cancelStage.dispose();
+
+// Dispose from a touch callback: remaining fingers must not reach a dead canvas.
+const multiStage=stage(), multiTarget=new c.Bitmap(image);
+multiStage.addChild(multiTarget);
+multiStage._getObjectsUnderPoint=()=>multiTarget;
+let downs=0;
+multiTarget.on('mousedown',()=>{downs++;multiStage.dispose();});
+c.Touch.enable(multiStage);
+assert.doesNotThrow(()=>c.Touch.handleEvent(multiStage,{type:'touchstart',changedTouches:[
+  {identifier:1,x:2,y:2},{identifier:2,x:3,y:3}
+]}));
+assert.equal(downs,1);assert.equal(multiStage.canvas,null);assert.equal(multiStage.__touch,undefined);
+assert.deepEqual(multiStage._pointerData,{});
+
+// A throwing release callback must not strand other captured fingers or resources.
+const throwingStage=stage(), throwingTarget=new c.Bitmap(image);
+throwingStage.addChild(throwingTarget);throwingStage._getObjectsUnderPoint=()=>throwingTarget;
+let releases=0;
+throwingTarget.on('pressup',()=>{releases++;throw new Error('application release failed');});
+c.Touch.enable(throwingStage);
+c.Touch.handleEvent(throwingStage,{type:'touchstart',changedTouches:[
+  {identifier:1,x:2,y:2},{identifier:2,x:3,y:3}
+]});
+assert.throws(()=>throwingStage.dispose());
+assert.equal(releases,2);assert.equal(throwingStage.canvas,null);
+assert.equal(throwingStage.__touch,undefined);assert.deepEqual(throwingStage._pointerData,{});
+assert.doesNotThrow(()=>throwingStage.dispose());
+
+const linkedA=stage(),linkedB=stage(),linkedC=stage();
+linkedA.nextStage=linkedB;linkedB.nextStage=linkedC;
+c.Ticker.addEventListener('tick',linkedB);
+linkedB.dispose();
+assert.equal(linkedA.nextStage,null);assert.equal(linkedC._prevStage,null);
+assert.equal(linkedB.nextStage,null);assert.equal(linkedB._prevStage,null);
+assert.ok(!c.Ticker._listeners || !c.Ticker._listeners.tick || !c.Ticker._listeners.tick.includes(linkedB));
+linkedA.dispose();linkedC.dispose();c.Ticker.reset();
+
+const tickDispose=stage();
+tickDispose.tickOnUpdate=true;tickDispose.on('tick',()=>tickDispose.dispose());
+assert.doesNotThrow(()=>tickDispose.update());assert.equal(tickDispose.canvas,null);
+const drawDispose=stage();
+drawDispose.on('drawstart',()=>drawDispose.dispose());
+assert.doesNotThrow(()=>drawDispose.update());assert.equal(drawDispose.canvas,null);
+
+// TIMEOUT fallback must reject callbacks from an earlier reset generation.
+const savedTimeout=global.setTimeout,savedClearTimeout=global.clearTimeout;
+const timeouts=[];
+try {
+  c.Ticker.reset();c.Ticker.timingMode=c.Ticker.TIMEOUT;
+  global.setTimeout=fn=>{timeouts.push(fn);return timeouts.length;};
+  global.clearTimeout=()=>{};
+  let timeoutTicks=0;
+  c.Ticker.addEventListener('tick',()=>timeoutTicks++);
+  const staleTimeout=timeouts[0];
+  c.Ticker.reset();c.Ticker.addEventListener('tick',()=>timeoutTicks++);
+  const currentId=c.Ticker._timerId;
+  staleTimeout();
+  assert.equal(timeoutTicks,0);assert.equal(c.Ticker._timerId,currentId);assert.equal(timeouts.length,2);
+  timeouts[1]();assert.equal(timeoutTicks,1);assert.equal(timeouts.length,3);
+} finally {c.Ticker.reset();global.setTimeout=savedTimeout;global.clearTimeout=savedClearTimeout;}
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();
