@@ -503,7 +503,7 @@ import createjs from "../../createjs/createjs";
 		var frame=++this._phase2Frame, states=this._phase2States, changed={};
 		this.getMatrix(this._phase2Matrix);
 		for (i=0; i<list.length; i++) {
-			var o=list[i], previous=states[o.id], next=o._phase2NextState || (o._phase2NextState={});
+			var o=list[i], previous=states[o.id], next=previous && previous._next || {};
 			next.xProp=o.x; next.yProp=o.y; next.scaleX=o.scaleX; next.scaleY=o.scaleY;
 			next.rotation=o.rotation; next.skewX=o.skewX; next.skewY=o.skewY;
 			next.regX=o.regX; next.regY=o.regY; next.alpha=o.alpha; next.visible=o.visible;
@@ -511,7 +511,7 @@ import createjs from "../../createjs/createjs";
 			next.image=o.image; var source=o.sourceRect;
 			next.imageWidth=o.image && (o.image.width || o.image.naturalWidth || 0);
 			next.imageHeight=o.image && (o.image.height || o.image.naturalHeight || 0);
-			next.spriteSheet=o.spriteSheet; next.matrix=this._matrixSignature(o.transformMatrix); next.snapToPixel=o.snapToPixel;
+			next.spriteSheet=o.spriteSheet; next.graphics=o.graphics; next.matrix=this._matrixSignature(o.transformMatrix); next.snapToPixel=o.snapToPixel;
 			next.sourceX=source&&source.x; next.sourceY=source&&source.y; next.sourceW=source&&source.width; next.sourceH=source&&source.height;
 			var parentState=o.parent && states[o.parent.id];
 			o._updatePhase2Bounds(next,o.parent && (o.parent===this || parentState && parentState.seen===frame) ? o.parent._phase2Matrix : null);
@@ -521,7 +521,7 @@ import createjs from "../../createjs/createjs";
 				previous.scaleX!==next.scaleX || previous.scaleY!==next.scaleY || previous.rotation!==next.rotation ||
 				previous.skewX!==next.skewX || previous.skewY!==next.skewY || previous.regX!==next.regX || previous.regY!==next.regY ||
 				previous.alpha!==next.alpha || previous.visible!==next.visible || previous.matrix!==next.matrix || previous.snapToPixel!==next.snapToPixel;
-			var contentChanged=!previous || previous.content!==next.content || previous.image!==next.image || previous.spriteSheet!==next.spriteSheet ||
+			var contentChanged=!previous || previous.content!==next.content || previous.image!==next.image || previous.spriteSheet!==next.spriteSheet || previous.graphics!==next.graphics ||
 				previous.imageWidth!==next.imageWidth || previous.imageHeight!==next.imageHeight ||
 				previous.sourceX!==next.sourceX || previous.sourceY!==next.sourceY || previous.sourceW!==next.sourceW || previous.sourceH!==next.sourceH;
 			var structureChanged=!previous || previous.parentId!==next.parentId;
@@ -546,15 +546,16 @@ import createjs from "../../createjs/createjs";
 				if (next.hasBounds) { manager.addRect(next); }
 				if (!next.hasBounds || (previous && !previous.hasBounds)) { manager.setFullRender(); }
 			}
-			if (!previous) { previous=states[o.id]={}; }
-			for (var key in next) { previous[key]=next[key]; }
-			previous.seen=frame; previous.object=o;
-			o._phase2GlobalBounds=previous;
+			// Swap two Stage-owned state objects instead of copying every property.
+			// A DisplayObject may move between Stages before the old one updates.
+			if (previous) { previous._next=null; }
+			next._next=previous; next.seen=frame; next.object=o;
+			states[o.id]=o._phase2GlobalBounds=next;
 		}
 		for (var id in states) {
 			var state=states[id];
 			if (state.seen===frame) { continue; }
-			if (state.hasBounds) { manager.addRect(state); } else { manager.setFullRender(); }
+			if (state.hasBounds && state.trackable) { manager.addRect(state); } else { manager.setFullRender(); }
 			if (state.object) { this._cacheManager.release(state.object); }
 			delete states[id];
 		}

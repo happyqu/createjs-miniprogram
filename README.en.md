@@ -333,8 +333,11 @@ Call `displayObject.invalidate()` after editing an external Canvas, custom graph
 Canvas width/height also clears it; call `stage.invalidate()` in that case.
 
 Provide accurate `setBounds()` values for Shapes, including strokes. Visible objects without reliable
-bounds force full rendering and prevent automatic caching of their subtree. Translation and alpha
-changes reuse automatic caches. Content changes and increased sampling density release them.
+bounds force full rendering and prevent automatic caching of their subtree. Translation can reuse
+automatic caches; content changes and increased sampling density release them. Automatic caching
+is disabled under non-opaque alpha, masks, shadows, filters, or compositing on the object or its
+ancestors to preserve source-over semantics. Failed optional cache allocation falls back to live
+drawing. Manual caches are unaffected.
 
 `stage.cacheBudgetPixels` limits automatic caches to 8,388,608 pixels by default (about 32 MiB of raw
 RGBA pixels); set it to zero to disable automatic caching. Manual caches are outside this budget.

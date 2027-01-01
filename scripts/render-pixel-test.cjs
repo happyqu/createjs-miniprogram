@@ -103,6 +103,16 @@ for (const s of [alphaA,alphaB]) {s.stage.drawRect=new c.Rectangle(0,0,5,5);s.in
 compare(alphaA,alphaB,'restricted draw');
 for (const s of [alphaA,alphaB]) s.stage.drawRect=null;
 compare(alphaA,alphaB,'removed drawRect');
+// Removing a nested object with an out-of-bounds shadow must clear all old pixels.
+for (const s of [alphaA,alphaB]) {
+  const bitmap=new c.Bitmap(createCanvas(12,12));
+  bitmap.image.getContext('2d').fillRect(0,0,12,12);
+  bitmap.shadow=new c.Shadow('#000',40,0,6);
+  s.inner.addChild(bitmap); s.removedShadow=bitmap;
+}
+compare(alphaA,alphaB,'nested shadow added');
+for (const s of [alphaA,alphaB]) s.inner.removeChild(s.removedShadow);
+compare(alphaA,alphaB,'nested shadow removed');
 alphaA.stage.dispose(); alphaB.stage.dispose();
 c.performance.phase2=true;
 console.log('Canvas2D optimized/full-render pixel comparisons passed');

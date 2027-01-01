@@ -216,6 +216,76 @@ oldStage.update();
 assert.strictEqual(reparented.bitmapCache,newCache);
 oldStage.dispose(); newStage.dispose();
 
+
+
+// Removing a nested effect object also requires clearing pixels outside its bounds.
+const removedEffect = stage(), effectGroup = new c.Container();
+const shadowBitmap = new c.Bitmap(image);
+shadowBitmap.shadow = new c.Shadow('#000',40,0,8);
+effectGroup.addChild(shadowBitmap,new c.Bitmap(image).set({x:20}));
+removedEffect.addChild(effectGroup);
+removedEffect.update();
+effectGroup.removeChild(shadowBitmap);
+removedEffect.update();
+assert.equal(removedEffect._dirtyRegionManager.fullRender,true);
+removedEffect.update();
+assert.equal(removedEffect._dirtyRegionManager.fullRender,false);
+removedEffect.dispose();
+
+// Retained state is owned by its Stage, not shared when objects are reparented.
+const stateA=stage(), stateB=stage(), transferred=new c.Bitmap(image);
+stateA.addChild(transferred); stateA.update(); stateA.update();
+const stateBefore=stateA._phase2States[transferred.id];
+stateB.addChild(transferred); transferred.x=25; stateB.update(); stateB.update();
+assert.notStrictEqual(stateA._phase2States[transferred.id],stateB._phase2States[transferred.id]);
+assert.equal(stateBefore.xProp,0);
+stateA.update();
+assert.equal(stateA._phase2States[transferred.id],undefined);
+transferred.x=30; stateB.update(); stateB.update();
+assert.equal(stateB._phase2States[transferred.id].xProp,30);
+stateA.dispose(); stateB.dispose();
+
+// A materialized graphics path should be scanned exactly once per object.
+const graphicsStage=stage(), scanned=new c.Shape();
+scanned.setBounds(0,0,20,20);
+scanned.graphics.beginFill('#123').drawRect(0,0,10,10);
+const command=scanned.graphics.command;
+let reads=0, x=command.x;
+Object.defineProperty(command,'x',{enumerable:true,configurable:true,get(){reads++;return x;},set(value){x=value;}});
+graphicsStage.addChild(scanned);
+graphicsStage.update(); graphicsStage.update();
+reads=0;
+scanned._getPhase2ContentVersion();
+assert.equal(reads,1);
+assertRedraw(graphicsStage,()=>{command.x=5;});
+assertRedraw(graphicsStage,()=>{scanned.graphics=new c.Graphics().beginFill('#123').drawRect(5,0,10,10);});
+scanned.graphics.trackCommandChanges=false;
+assertRedraw(graphicsStage,()=>{scanned.graphics.store();});
+assertRedraw(graphicsStage,()=>{scanned.graphics.unstore();});
+graphicsStage.dispose();
+
+// Removing a Container's own tick listener must not stop descendant animation.
+const tickStage=stage(), tickGroup=new c.Container(), tickChild=new c.Bitmap(image);
+tickStage.tickOnUpdate=true;
+let childTicks=0;
+const ownTick=()=>{};
+tickGroup.on('tick',ownTick);
+tickChild.on('tick',()=>childTicks++);
+tickGroup.addChild(tickChild); tickStage.addChild(tickGroup);
+tickStage.update();
+tickGroup.removeAllEventListeners('tick');
+tickStage.update();
+assert.equal(childTicks,2);
+tickStage.dispose();
+
+// Ineligible Bitmap leaves bypass event/ancestor cache eligibility checks.
+const eligibility=new c.CacheManager(), leaf=new c.Bitmap(image);
+leaf._staticFrames=100;
+let eventChecks=0;
+leaf._hasMouseEventListener=()=>{eventChecks++;return false;};
+assert.equal(eligibility._eligible(leaf),false);
+assert.equal(eventChecks,0);
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();
