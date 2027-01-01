@@ -398,6 +398,7 @@ import createjs from "../../createjs/createjs";
 		var phase2=perf && perf.phase2 !== false;
 		if (phase2) { this._phase2WasEnabled=true; }
 		else if (this._phase2WasEnabled) { this._disablePhase2(); }
+		createjs.DisplayObject._snapToPixelEnabled = this.snapToPixelEnabled;
 		var dirty=null;
 		if (phase2) {
 			// Shared Graphics and nested Container bounds can be queried many
@@ -418,7 +419,6 @@ import createjs from "../../createjs/createjs";
 			if (perf) { perf._active=false; }
 			return;
 		}
-		createjs.DisplayObject._snapToPixelEnabled = this.snapToPixelEnabled;
 		var r = this.drawRect;
 		// var ctx =this.canvas.getContext("2d");
 		var ctx =this.ctx;
@@ -474,7 +474,9 @@ import createjs from "../../createjs/createjs";
 			manager.setFullRender();
 			this._phase2Width=canvas.width; this._phase2Height=canvas.height; this._phase2Content=content;
 		}
-		var unsafeStage=!!(!this.autoClear || this.drawRect || this.shadow || this.mask || this.compositeOperation || this.filters);
+		var unsafeStage=!!(!this.autoClear || this.drawRect || this.shadow || this.mask || this.compositeOperation || this.filters ||
+			this.snapToPixelEnabled || this.updateContext!==createjs.DisplayObject.prototype.updateContext ||
+			this.draw!==p.draw);
 		var stageProps=this._phase2StageProps;
 		// A previous clipped/non-clearing/effect frame can leave pixels outside
 		// today's dirty rectangles, even if every child is unchanged.
@@ -575,6 +577,9 @@ import createjs from "../../createjs/createjs";
 			var structureChanged=!previous || previous.parentId!==next.parentId;
 			var boundsChanged=!previous || previous.hasBounds!==next.hasBounds || (next.hasBounds &&
 				(previous.x!==next.x || previous.y!==next.y || previous.width!==next.width || previous.height!==next.height));
+			// Bounds-only changes can be local content changes (e.g. a dynamic
+			// image wrapper), rather than a parent's transform. Invalidate caches.
+			if (boundsChanged && !next.worldChanged && !next.aggregate) { contentChanged=true; }
 			var localTransformChanged=transformChanged;
 			transformChanged=transformChanged || boundsChanged;
 			var isChanged=transformChanged || contentChanged || structureChanged;

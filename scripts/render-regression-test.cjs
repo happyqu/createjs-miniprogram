@@ -588,6 +588,40 @@ try {
   timeouts[1]();assert.equal(timeoutTicks,1);assert.equal(timeouts.length,3);
 } finally {c.Ticker.reset();global.setTimeout=savedTimeout;global.clearTimeout=savedClearTimeout;}
 
+// A custom context transform cannot use the translation-only Bitmap path.
+const contextStage=stage(), customBitmap=new c.Bitmap(image);
+contextStage._cacheManager.staticFrames=1;
+let contextCalls=0;
+customBitmap.updateContext=function(ctx){contextCalls++;c.DisplayObject.prototype.updateContext.call(this,ctx);ctx.translate(40,0);};
+const customGroup=new c.Container();customGroup.addChild(customBitmap);contextStage.addChild(customGroup);
+contextStage.update();contextStage.update();
+assert.equal(contextCalls,2);assert.equal(customGroup._autoCache,false);
+assert.equal(contextStage._dirtyRegionManager.fullRender,true);
+customBitmap.updateContext=c.DisplayObject.prototype.updateContext;
+contextStage.update();assert.equal(contextStage._dirtyRegionManager.fullRender,true);
+contextStage.dispose();
+
+// Snap-to-pixel draws need the original transform path, not unsnapped dirty bounds.
+const snapStage=stage(), snapGroup=new c.Container();
+snapGroup.addChild(new c.Bitmap(image));snapStage.addChild(snapGroup);
+snapStage._cacheManager.staticFrames=1;snapStage.update();snapStage.update();
+assert.ok(snapGroup._autoCache);
+snapStage.snapToPixelEnabled=true;snapStage.update();
+assert.equal(snapGroup._autoCache,false);assert.equal(snapStage._dirtyRegionManager.fullRender,true);
+snapStage.snapToPixelEnabled=false;snapStage.update();assert.equal(snapStage._dirtyRegionManager.fullRender,true);
+snapStage.dispose();
+
+// Explicit bounds changes invalidate ancestor caches even if the transform is unchanged.
+const changeStage=stage(),changeGroup=new c.Container(),changeChild=new c.Bitmap(image);
+changeStage._cacheManager.staticFrames=1;changeGroup.addChild(changeChild);changeStage.addChild(changeGroup);
+changeStage.update();changeStage.update();assert.ok(changeGroup._autoCache);
+changeChild.setBounds(0,0,20,20);assert.equal(changeGroup._autoCache,false);
+changeStage.update();changeStage.update();assert.ok(changeGroup._autoCache);
+changeGroup.x=0.5;changeStage.update();assert.equal(changeGroup._autoCache,false);
+changeGroup.x=0;changeStage.update();changeStage.update();assert.ok(changeGroup._autoCache);
+changeGroup.rotation=20;changeStage.update();assert.equal(changeGroup._autoCache,false);
+changeStage.dispose();
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();

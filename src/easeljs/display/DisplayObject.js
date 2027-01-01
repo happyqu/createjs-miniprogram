@@ -1147,7 +1147,8 @@ import createjs from "../../createjs/createjs";
 
 	/** @private */
 	p._isPhase2Trackable = function() {
-		if (this.shadow || this.filters || this.mask || this.compositeOperation) { return false; }
+		if (this.shadow || this.filters || this.mask || this.compositeOperation ||
+			this.updateContext!==createjs.DisplayObject.prototype.updateContext) { return false; }
 		if (createjs.MovieClip && this instanceof createjs.MovieClip) { return this.draw === createjs.MovieClip.prototype.draw; }
 		if (createjs.Container && this instanceof createjs.Container) { return this.draw === createjs.Container.prototype.draw; }
 		if (createjs.Bitmap && this instanceof createjs.Bitmap) { return this.draw === createjs.Bitmap.prototype.draw; }
@@ -1384,8 +1385,13 @@ import createjs from "../../createjs/createjs";
 	 * @param {Number} height The height of the bounds.
 	 **/
 	p.setBounds = function(x, y, width, height) {
-		if (x == null) { this._bounds = x; return; }
-		this._bounds = (this._bounds || new createjs.Rectangle()).setValues(x, y, width, height);
+		var old=this._bounds;
+		if (x == null) {
+			if (old) { this._bounds=x; this.invalidate(); }
+			return;
+		}
+		this._bounds = (old || new createjs.Rectangle()).setValues(x, y, width, height);
+		this.invalidate();
 	};
 
 	/**

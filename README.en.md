@@ -343,7 +343,9 @@ Translation can reuse
 automatic caches; content changes and increased sampling density release them. Automatic caching
 is disabled under non-opaque alpha, masks, shadows, filters, or compositing on the object or its
 ancestors to preserve source-over semantics. Failed optional cache allocation falls back to live
-drawing. Manual caches are unaffected.
+drawing. Stable parents take priority, with at most four allocation attempts per update. Automatic
+caching requires pixel-aligned positive integer uniform world transforms to avoid resampling;
+Stage snap-to-pixel mode uses full rendering. Manual caches are unaffected.
 
 `stage.cacheBudgetPixels` limits automatic caches to 8,388,608 pixels by default (about 32 MiB of raw
 RGBA pixels); set it to zero to disable automatic caching. Manual caches are outside this budget.
