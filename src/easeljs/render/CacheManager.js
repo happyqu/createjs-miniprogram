@@ -16,7 +16,7 @@ import createjs from "../../createjs/createjs";
 	}
 	var p=CacheManager.prototype;
 
-	p.update=function(list,changed) {
+	p.update=function(list,changed,prepared) {
 		var i,o;
 		// There is nothing to sweep in scenes without automatic caches.
 		if (this.cacheObjectCount) {
@@ -30,7 +30,7 @@ import createjs from "../../createjs/createjs";
 		for (i=0; i<list.length; i++) {
 			o=list[i];
 			if (o._autoCache && o.bitmapCache._autoManager !== this) { o._releaseAutoCache(); }
-			if (o._autoCache && (!this._safeContext(o) || this._getScale(o) > o.bitmapCache.scale+0.000001)) {
+			if (o._autoCache && (!this._safeContext(o) || this._getScale(o,prepared) > o.bitmapCache.scale+0.000001)) {
 				this.release(o); o._staticFrames=0;
 			}
 			if (changed[o.id]) {
@@ -40,11 +40,11 @@ import createjs from "../../createjs/createjs";
 		}
 		for (i=list.length-1; i>=0; i--) {
 			o=list[i];
-			if (!o._autoCache && this._eligible(o)) { this.create(o); }
+			if (!o._autoCache && this._eligible(o,prepared)) { this.create(o,prepared); }
 		}
 	};
 
-	p._eligible=function(o) {
+	p._eligible=function(o,prepared) {
 		if (this.maxTotalCachePixels <= 0 || !o.visible || o.alpha !== 1 || o.bitmapCache || o.mask || o.filters || o.compositeOperation || o.shadow || o.tweenjs_count) { return false; }
 		var isContainer=createjs.Container && o instanceof createjs.Container;
 		// Bitmaps, Sprites and other ineligible leaves never need an ancestor walk.
@@ -60,7 +60,7 @@ import createjs from "../../createjs/createjs";
 			if (!o.children.length || o === o.stage) { return false; }
 			if (!this._safeSubtree(o)) { return false; }
 		}
-		var bounds=o.getBounds && o.getBounds(), scale=this._getScale(o);
+		var bounds=o.getBounds && o.getBounds(), scale=this._getScale(o,prepared);
 		var padding=o._getPhase2BoundsPadding ? o._getPhase2BoundsPadding() : 1;
 		var width=bounds ? bounds.width+padding*2 : 0, height=bounds ? bounds.height+padding*2 : 0;
 		return !!(bounds && bounds.width > 0 && bounds.height > 0 && width*scale <= this.maxCacheDimension &&
@@ -88,8 +88,9 @@ import createjs from "../../createjs/createjs";
 		return true;
 	};
 
-	p._getScale=function(o) {
-		var matrix=o.getConcatenatedMatrix(this._matrix);
+	p._getScale=function(o,prepared) {
+		// Reuse the concatenated transform prepared by Stage for this frame.
+		var matrix=prepared ? o._phase2Matrix : o.getConcatenatedMatrix(this._matrix);
 		// Largest singular value of the 2x2 transform, which also handles skew
 		// without under-sampling the generated bitmap.
 		var sum=matrix.a*matrix.a+matrix.b*matrix.b+matrix.c*matrix.c+matrix.d*matrix.d;
@@ -101,10 +102,10 @@ import createjs from "../../createjs/createjs";
 		return Math.max(1,scale);
 	};
 
-	p.create=function(o) {
+	p.create=function(o,prepared) {
 		var bounds=o.getBounds();
 		if (!bounds) { return false; }
-		var scale=this._getScale(o);
+		var scale=this._getScale(o,prepared);
 		var padding=o._getPhase2BoundsPadding ? o._getPhase2BoundsPadding() : 1;
 		var pixels=Math.ceil((bounds.width+padding*2)*scale)*Math.ceil((bounds.height+padding*2)*scale);
 		if (this.totalCachePixels+pixels > this.maxTotalCachePixels) { return false; }

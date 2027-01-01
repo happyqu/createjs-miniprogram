@@ -509,7 +509,13 @@ import createjs from "../../createjs/createjs";
 		if (this._stageRenderListDirty) { this._rebuildStageRenderList(); list=this._stageRenderList; }
 
 		var frame=++this._phase2Frame, states=this._phase2States, changed={};
-		this.getMatrix(this._phase2Matrix);
+		var stageMatrix=this._phase2Matrix;
+		var sa=stageMatrix.a,sb=stageMatrix.b,sc=stageMatrix.c,sd=stageMatrix.d,stx=stageMatrix.tx,sty=stageMatrix.ty;
+		this.getMatrix(stageMatrix);
+		var stageMatrixChanged=sa!==stageMatrix.a || sb!==stageMatrix.b || sc!==stageMatrix.c ||
+			sd!==stageMatrix.d || stx!==stageMatrix.tx || sty!==stageMatrix.ty;
+		var containerProto=createjs.Container.prototype, displayProto=createjs.DisplayObject.prototype;
+		// Resolve matrices top-down; ordinary containers are measured bottom-up.
 		for (i=0; i<list.length; i++) {
 			var o=list[i], previous=states[o.id], next=previous && previous._next || {};
 			next.xProp=o.x; next.yProp=o.y; next.scaleX=o.scaleX; next.scaleY=o.scaleY;
@@ -521,14 +527,46 @@ import createjs from "../../createjs/createjs";
 			next.imageHeight=o.image && (o.image.height || o.image.naturalHeight || 0);
 			next.spriteSheet=o.spriteSheet; next.graphics=o.graphics; next.matrix=this._matrixSignature(o.transformMatrix); next.snapToPixel=o.snapToPixel;
 			next.sourceX=source&&source.x; next.sourceY=source&&source.y; next.sourceW=source&&source.width; next.sourceH=source&&source.height;
-			var parentState=o.parent && states[o.parent.id];
-			o._updatePhase2Bounds(next,o.parent && (o.parent===this || parentState && parentState.seen===frame) ? o.parent._phase2Matrix : null);
-			// Unknown bounds can extend beyond an ancestor's measured rectangle.
-			if (!next.hasBounds && o.isVisible()) { manager.setFullRender(); }
-			var transformChanged=!previous || previous.xProp!==next.xProp || previous.yProp!==next.yProp ||
+			var parent=o.parent, parentState=parent && states[parent.id];
+			var parentReady=parent && (parent===this || parentState && parentState.seen===frame);
+			var parentMatrix=parentReady ? parent._phase2Matrix : null;
+			var localMatrixChanged=!previous || previous.xProp!==next.xProp || previous.yProp!==next.yProp ||
 				previous.scaleX!==next.scaleX || previous.scaleY!==next.scaleY || previous.rotation!==next.rotation ||
 				previous.skewX!==next.skewX || previous.skewY!==next.skewY || previous.regX!==next.regX || previous.regY!==next.regY ||
-				previous.alpha!==next.alpha || previous.visible!==next.visible || previous.matrix!==next.matrix || previous.snapToPixel!==next.snapToPixel;
+				previous.matrix!==next.matrix;
+			next.localTransformChanged=localMatrixChanged || previous.alpha!==next.alpha ||
+				previous.visible!==next.visible || previous.snapToPixel!==next.snapToPixel;
+			var m=o._phase2Matrix;
+			if (!localMatrixChanged && previous.parentId===next.parentId && parentReady &&
+				!(parent===this ? stageMatrixChanged : parentState.worldChanged) &&
+				o.getMatrix===displayProto.getMatrix && o.getConcatenatedMatrix===displayProto.getConcatenatedMatrix) {
+				m.a=previous.wa; m.b=previous.wb; m.c=previous.wc; m.d=previous.wd; m.tx=previous.wtx; m.ty=previous.wty;
+			} else if (parentMatrix) {
+				o.getMatrix(m).prependMatrix(parentMatrix);
+			} else {
+				o.getConcatenatedMatrix(m);
+				manager.setFullRender();
+			}
+			next.wa=m.a; next.wb=m.b; next.wc=m.c; next.wd=m.d; next.wtx=m.tx; next.wty=m.ty;
+			next.worldChanged=!previous || previous.wa!==m.a || previous.wb!==m.b || previous.wc!==m.c ||
+				previous.wd!==m.d || previous.wtx!==m.tx || previous.wty!==m.ty;
+			next.aggregate=!!(o.children && !o._bounds && !o.cacheCanvas &&
+				o.draw===containerProto.draw && o.getBounds===containerProto.getBounds &&
+				o._getBounds===containerProto._getBounds && o._updatePhase2Bounds===displayProto._updatePhase2Bounds);
+			next.hasBounds=false;
+			next.x=next.y=next.width=next.height=0;
+			if (!next.aggregate) { o._updatePhase2Bounds(next,parentMatrix,true); }
+			if (previous) { previous._next=null; }
+			next._next=previous; next.seen=frame; next.object=o;
+			states[o.id]=o._phase2GlobalBounds=next;
+		}
+		// World-space unions avoid measuring the same leaf for each ancestor.
+		// Public getBounds() and special containers retain their original semantics.
+		for (i=list.length-1; i>=0; i--) {
+			o=list[i]; next=states[o.id]; previous=next._next;
+			if (next.aggregate) { this._mergePhase2ChildBounds(o,next,states,frame); }
+			if (!next.hasBounds && o.isVisible()) { manager.setFullRender(); }
+			var transformChanged=next.localTransformChanged;
 			var contentChanged=!previous || previous.content!==next.content || previous.image!==next.image || previous.spriteSheet!==next.spriteSheet || previous.graphics!==next.graphics ||
 				previous.imageWidth!==next.imageWidth || previous.imageHeight!==next.imageHeight ||
 				previous.sourceX!==next.sourceX || previous.sourceY!==next.sourceY || previous.sourceW!==next.sourceW || previous.sourceH!==next.sourceH;
@@ -554,11 +592,6 @@ import createjs from "../../createjs/createjs";
 				if (next.hasBounds) { manager.addRect(next); }
 				if (!next.hasBounds || (previous && !previous.hasBounds)) { manager.setFullRender(); }
 			}
-			// Swap two Stage-owned state objects instead of copying every property.
-			// A DisplayObject may move between Stages before the old one updates.
-			if (previous) { previous._next=null; }
-			next._next=previous; next.seen=frame; next.object=o;
-			states[o.id]=o._phase2GlobalBounds=next;
 		}
 		for (var id in states) {
 			var state=states[id];
@@ -569,8 +602,26 @@ import createjs from "../../createjs/createjs";
 		}
 		if (this._phase2FirstRender) { manager.setFullRender(); this._phase2FirstRender=false; }
 		manager.finalize();
-		this._cacheManager.update(list,changed);
+		this._cacheManager.update(list,changed,true);
 		return manager;
+	};
+
+	/** Conservative world-space bounds of a plain Container's drawn children. @private */
+	p._mergePhase2ChildBounds = function(o,next,states,frame) {
+		var left=Infinity, top=Infinity, right=-Infinity, bottom=-Infinity;
+		for (var i=0; i<o.children.length; i++) {
+			var child=o.children[i], state=states[child.id];
+			if (!state || state.seen!==frame || child.parent!==o) { return; }
+			if (!child.isVisible()) { continue; }
+			if (!state.hasBounds) { return; }
+			if (state.width<=0 || state.height<=0) { continue; }
+			left=Math.min(left,state.x); top=Math.min(top,state.y);
+			right=Math.max(right,state.x+state.width); bottom=Math.max(bottom,state.y+state.height);
+		}
+		if (left!==Infinity) {
+			next.x=left; next.y=top; next.width=right-left; next.height=bottom-top;
+		}
+		next.hasBounds=true; // An all-hidden or empty Container draws nothing.
 	};
 
 	p._matrixSignature = function(matrix) {

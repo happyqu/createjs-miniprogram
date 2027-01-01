@@ -1106,8 +1106,11 @@ import createjs from "../../createjs/createjs";
 	};
 
 	/** Writes this object's global bounds into a retained Phase 2 state object. @private */
-	p._updatePhase2Bounds = function(state,parentMatrix) {
-		var m=parentMatrix ? this.getMatrix(this._phase2Matrix).prependMatrix(parentMatrix) : this.getConcatenatedMatrix(this._phase2Matrix);
+	p._updatePhase2Bounds = function(state,parentMatrix,matrixReady) {
+		var m=this._phase2Matrix;
+		if (!matrixReady) {
+			m=parentMatrix ? this.getMatrix(m).prependMatrix(parentMatrix) : this.getConcatenatedMatrix(m);
+		}
 		var bounds=this.getBounds && this.getBounds();
 		if (!bounds) { state.hasBounds=false; return false; }
 		var padding=this._getPhase2BoundsPadding();

@@ -139,4 +139,29 @@ compare(va,vb,'automatic bounds mutable command');
 for (const s of [va,vb]) s.group.removeChild(s.shape);
 compare(va,vb,'automatic bounds removal');
 va.stage.dispose(); vb.stage.dispose();
+// Nested world-space bounds and visibility must match full rendering.
+function nestedScene() {
+  const canvas=createCanvas(160,120), stage=new c.Stage(canvas);
+  stage.tickOnUpdate=false; stage.cacheBudgetPixels=0;
+  const root=new c.Container(), inner=new c.Container(), shape=new c.Shape(), bitmap=new c.Bitmap(createCanvas(12,12));
+  bitmap.image.getContext('2d').fillRect(0,0,12,12);
+  root.x=40; root.y=30; inner.rotation=15; inner.scaleX=1.2; inner.skewY=5;
+  shape.graphics.beginFill('#36f').drawRect(-5,-5,16,16); bitmap.x=18; bitmap.y=10;
+  inner.addChild(shape,bitmap); root.addChild(inner); stage.addChild(root);
+  return {stage,canvas,root,inner,shape,bitmap};
+}
+const na=nestedScene(), nb=nestedScene();
+compare(na,nb,'nested baseline'); compare(na,nb,'nested unchanged');
+for (const [label,mutate] of [
+  ['ancestor rotation',s=>{s.root.rotation=20;}],
+  ['nested matrix',s=>{s.inner.transformMatrix=new c.Matrix2D(1,0.2,0.1,1,10,5);}],
+  ['matrix mutation',s=>{s.inner.transformMatrix.tx+=9;}],
+  ['empty group',s=>{s.shape.visible=false;s.bitmap.visible=false;}],
+  ['visible again',s=>{s.shape.visible=true;s.bitmap.visible=true;}],
+  ['parent alpha zero',s=>{s.root.alpha=0;}],
+  ['parent alpha restored',s=>{s.root.alpha=1;}],
+]) {
+  mutate(na); mutate(nb); compare(na,nb,label);
+}
+na.stage.dispose(); nb.stage.dispose();
 console.log('Canvas2D optimized/full-render pixel comparisons passed');

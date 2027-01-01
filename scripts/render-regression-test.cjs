@@ -9,9 +9,9 @@ function stage() {
 }
 function assertRedraw(s, mutate) {
   s.update();
-  const before = s.canvas.draws.length;
+  const before = s.canvas.clears.length;
   mutate(); s.update();
-  assert.ok(s.canvas.draws.length > before, 'visual changes must redraw');
+  assert.ok(s.canvas.clears.length > before, 'visual changes must invalidate and redraw');
 }
 
 const regions = new c.DirtyRegionManager();
@@ -341,6 +341,7 @@ g.unstore(); assert.deepEqual(boundsOf(geometry),[0,0,20,20]);
 g.store(); g.clear().beginFill('#123').drawRect(1,2,3,4);
 assert.deepEqual(boundsOf(geometry),[1,2,3,4]);
 g.trackCommandChanges=false;
+assert.deepEqual(boundsOf(geometry),[1,2,3,4]); // Warm the API-only bounds snapshot.
 g.command.w=9; assert.deepEqual(boundsOf(geometry),[1,2,3,4]);
 geometry.invalidate(); assert.deepEqual(boundsOf(geometry),[1,2,9,4]);
 
@@ -359,6 +360,72 @@ sharedGraphics.trackCommandChanges=false; geometryScans=0;
 sharedStage.update(); sharedStage.update(); sharedStage.update();
 assert.equal(geometryScans,1);
 sharedStage.dispose();
+
+
+
+// Deep groups measure each leaf once; unchanged world matrices do not multiply.
+const deepStage=stage(), deepRoot=new c.Container();
+deepStage.cacheBudgetPixels=0;
+let deepParent=deepRoot;
+for (let i=0;i<20;i++) {
+  const group=new c.Container(); group.x=1;
+  deepParent.addChild(group); deepParent=group;
+}
+for (let i=0;i<100;i++) deepParent.addChild(new c.Bitmap({width:8,height:8}).set({x:(i%10)*12,y:Math.floor(i/10)*12}));
+deepStage.addChild(deepRoot);
+let boundsReads=0, matrixPrependCalls=0;
+const originalBitmapBounds=c.Bitmap.prototype.getBounds;
+const originalPrependMatrix=c.Matrix2D.prototype.prependMatrix;
+c.Bitmap.prototype.getBounds=function(){boundsReads++;return originalBitmapBounds.call(this);};
+c.Matrix2D.prototype.prependMatrix=function(matrix){matrixPrependCalls++;return originalPrependMatrix.call(this,matrix);};
+try {
+  deepStage.update();
+  boundsReads=matrixPrependCalls=0;
+  deepStage.update();
+  assert.equal(boundsReads,100);
+  assert.equal(matrixPrependCalls,0);
+  const firstLeaf=deepParent.children[0];
+  assert.equal(firstLeaf._phase2Matrix.tx,20);
+  deepRoot.x=5; boundsReads=matrixPrependCalls=0; deepStage.update();
+  assert.equal(boundsReads,100);
+  assert.equal(matrixPrependCalls,121);
+  assert.equal(firstLeaf._phase2Matrix.tx,25);
+  firstLeaf.transformMatrix=new c.Matrix2D(1,0,0,1,7,3);
+  deepStage.update(); assert.equal(firstLeaf._phase2Matrix.tx,32);
+  firstLeaf.transformMatrix.tx=11;
+  deepStage.update(); assert.equal(firstLeaf._phase2Matrix.tx,36);
+} finally {
+  c.Bitmap.prototype.getBounds=originalBitmapBounds;
+  c.Matrix2D.prototype.prependMatrix=originalPrependMatrix;
+  deepStage.dispose();
+}
+
+// Empty, hidden and restored groups must invalidate their previous pixels.
+const visibilityStage=stage(), visibilityGroup=new c.Container(), visibilityLeaf=new c.Bitmap(image);
+visibilityStage.cacheBudgetPixels=0;
+visibilityGroup.addChild(visibilityLeaf); visibilityStage.addChild(visibilityGroup);
+visibilityStage.update(); visibilityStage.update();
+visibilityLeaf.visible=false; visibilityStage.update();
+assert.equal(visibilityStage._dirtyRegionManager.fullRender,false);
+assert.ok(visibilityStage._dirtyRegionManager.regions.length>0);
+visibilityStage.update(); assert.equal(visibilityStage._dirtyRegionManager.regions.length,0);
+for (const mutate of [()=>{visibilityLeaf.visible=true;},()=>{visibilityGroup.visible=false;},
+  ()=>{visibilityGroup.visible=true;},()=>{visibilityGroup.alpha=0;},()=>{visibilityGroup.alpha=1;}]) {
+  mutate(); visibilityStage.update(); assert.ok(visibilityStage._dirtyRegionManager.regions.length>0);
+}
+visibilityStage.dispose();
+
+const explicitStage=stage(), explicitGroup=new c.Container();
+explicitStage.cacheBudgetPixels=0;
+explicitGroup.setBounds(-10,-10,50,50); explicitGroup.addChild(new c.Bitmap(image));
+explicitStage.addChild(explicitGroup); explicitStage.update();
+assert.equal(explicitStage._phase2States[explicitGroup.id].aggregate,false);
+assert.deepEqual(boundsOf(explicitGroup),[-10,-10,50,50]);
+explicitGroup.setBounds(null); explicitStage.update();
+assert.equal(explicitStage._phase2States[explicitGroup.id].aggregate,true);
+explicitGroup.getBounds=function(){return new c.Rectangle(0,0,60,60);};
+explicitStage.update(); assert.equal(explicitStage._phase2States[explicitGroup.id].aggregate,false);
+explicitStage.dispose();
 
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
