@@ -3,11 +3,11 @@ const { readFileSync, readdirSync } = require("node:fs");
 
 const enforce = process.argv.includes("--check");
 const limits = {
-  // Additional invalidation, lifecycle and cache-budget code is about 6 KB.
-  "index.js": 116000,
-  "index.mjs": 116000,
-  "lite.js": 93000,
-  "lite.mjs": 93000,
+  // Phase 3 adds about 8 KB of shared rendering and lifecycle code.
+  "index.js": 125000,
+  "index.mjs": 125000,
+  "lite.js": 101000,
+  "lite.mjs": 101000,
   "lite-animation.js": 32000,
   "lite-animation.mjs": 32000,
   "lite-filters.js": 14000,
