@@ -286,6 +286,80 @@ leaf._hasMouseEventListener=()=>{eventChecks++;return false;};
 assert.equal(eligibility._eligible(leaf),false);
 assert.equal(eventChecks,0);
 
+
+
+// Automatic bounds keep ordinary vector scenes on the dirty-render path.
+const autoStage=stage(), autoGroup=new c.Container(), autoShape=new c.Shape(), farShape=new c.Shape();
+autoStage.cacheBudgetPixels=0;
+autoShape.graphics.beginFill('#123').drawRect(5,6,20,10);
+farShape.graphics.beginFill('#456').drawCircle(140,140,8);
+autoGroup.addChild(autoShape,farShape); autoStage.addChild(autoGroup);
+const boundsOf=o=>{const r=o.getBounds();return r && [r.x,r.y,r.width,r.height];};
+assert.deepEqual(boundsOf(autoShape),[5,6,20,10]);
+assert.deepEqual(boundsOf(farShape),[132,132,16,16]);
+autoStage.update(); autoStage.update();
+assert.equal(autoStage._dirtyRegionManager.fullRender,false);
+autoShape.x=10; autoStage.update();
+assert.equal(autoStage._dirtyRegionManager.fullRender,false);
+assert.ok(autoStage._dirtyRegionManager.regions.length>0);
+autoShape.graphics.command.w=30;
+assert.deepEqual(boundsOf(autoShape),[5,6,30,10]);
+autoStage.update();
+assert.ok(autoStage._dirtyRegionManager.regions.length>0);
+autoShape.setBounds(0,0,50,50);
+assert.deepEqual(boundsOf(autoShape),[0,0,50,50]);
+autoShape.setBounds(null);
+assert.deepEqual(boundsOf(autoShape),[5,6,30,10]);
+autoStage.dispose();
+
+const geometry=new c.Shape();
+const g=geometry.graphics;
+g.beginFill('#123').moveTo(0,0).quadraticCurveTo(20,-15,30,0).bezierCurveTo(40,25,50,-20,60,0);
+assert.deepEqual(boundsOf(geometry),[0,-20,60,45]);
+g.clear().beginFill('#123').drawEllipse(5,6,30,20);
+assert.deepEqual(boundsOf(geometry),[5,6,30,20]);
+g.clear().beginFill('#123').drawRoundRect(5,6,30,20,5);
+assert.deepEqual(boundsOf(geometry),[5,6,30,20]);
+g.clear().beginFill('#123').arc(10,20,6,0,Math.PI);
+assert.deepEqual(boundsOf(geometry),[4,14,12,12]);
+g.clear().beginFill('#123').drawPolyStar(10,20,6,5,0.5);
+assert.deepEqual(boundsOf(geometry),[4,14,12,12]);
+g.clear().setStrokeStyle(4,'round','round',2).beginStroke('#123').moveTo(0,0).lineTo(20,0);
+const stroke=boundsOf(geometry);
+assert.ok(stroke[0]<=-2 && stroke[1]<=-2 && stroke[0]+stroke[2]>=22 && stroke[1]+stroke[3]>=2);
+g.clear().beginStroke('#123').moveTo(0,0).lineTo(20,0);
+assert.equal(geometry.getBounds(),null);
+g.clear().setStrokeStyle(4,'round','round',2,true).beginStroke('#123').moveTo(0,0).lineTo(20,0);
+assert.equal(geometry.getBounds(),null);
+g.clear().beginFill('#123').moveTo(0,0).arcTo(10,10,20,0,5);
+assert.equal(geometry.getBounds(),null);
+g.clear().append({exec(ctx){ctx.rect(0,0,100,100);}});
+assert.equal(geometry.getBounds(),null);
+g.clear().beginFill('#123').drawRect(0,0,20,20);
+g.store(); assert.equal(geometry.getBounds(),null);
+g.unstore(); assert.deepEqual(boundsOf(geometry),[0,0,20,20]);
+g.store(); g.clear().beginFill('#123').drawRect(1,2,3,4);
+assert.deepEqual(boundsOf(geometry),[1,2,3,4]);
+g.trackCommandChanges=false;
+g.command.w=9; assert.deepEqual(boundsOf(geometry),[1,2,3,4]);
+geometry.invalidate(); assert.deepEqual(boundsOf(geometry),[1,2,9,4]);
+
+// One shared Graphics geometry analysis per prepare pass, even in deep groups.
+const sharedStage=stage(), sharedGroup=new c.Container(), sharedInner=new c.Container();
+sharedStage.cacheBudgetPixels=0;
+const sharedGraphics=new c.Graphics().beginFill('#123').drawRect(0,0,10,10);
+let geometryScans=0;
+const calculate=sharedGraphics._calculateAutoBounds;
+sharedGraphics._calculateAutoBounds=function(){geometryScans++;return calculate.call(this);};
+sharedInner.addChild(new c.Shape(sharedGraphics),new c.Shape(sharedGraphics).set({x:20}));
+sharedGroup.addChild(sharedInner); sharedStage.addChild(sharedGroup);
+sharedStage.update(); sharedStage.update();
+assert.equal(geometryScans,2);
+sharedGraphics.trackCommandChanges=false; geometryScans=0;
+sharedStage.update(); sharedStage.update(); sharedStage.update();
+assert.equal(geometryScans,1);
+sharedStage.dispose();
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();

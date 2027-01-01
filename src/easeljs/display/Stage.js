@@ -396,7 +396,15 @@ import createjs from "../../createjs/createjs";
 		var phase2=perf && perf.phase2 !== false;
 		if (phase2) { this._phase2WasEnabled=true; }
 		else if (this._phase2WasEnabled) { this._disablePhase2(); }
-		var dirty=phase2 ? this._preparePhase2() : null;
+		var dirty=null;
+		if (phase2) {
+			// Shared Graphics and nested Container bounds can be queried many
+			// times during one prepare pass. Reuse one synchronous snapshot.
+			var graphics=createjs.Graphics, oldPass=graphics._boundsPass;
+			graphics._boundsPass={};
+			try { dirty=this._preparePhase2(); }
+			finally { graphics._boundsPass=oldPass; }
+		}
 		var updateTime=measure ? perf._now()-updateStart : 0;
 		var renderStart=measure ? perf._now() : 0;
 		if (dirty && !dirty.fullRender && dirty.regions.length === 0) {

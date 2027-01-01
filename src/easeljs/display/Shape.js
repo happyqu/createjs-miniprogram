@@ -112,6 +112,20 @@ import createjs from "../../createjs/createjs";
 		return true;
 	};
 
+	/** Returns explicit/manual cache bounds first, then conservative Graphics bounds. */
+	p.getBounds = function() {
+		var bounds=this.DisplayObject_getBounds();
+		if (bounds) { return bounds; }
+		if (!this.graphics || !this.graphics._getAutoBounds) { return null; }
+		bounds=this.graphics._getAutoBounds();
+		return bounds ? this._rectangle.copy(bounds) : null;
+	};
+
+	p.invalidate = function() {
+		if (this.graphics) { this.graphics._autoBoundsVersion=-1; }
+		return this.DisplayObject_invalidate();
+	};
+
 	/**
 	 * Returns a clone of this Shape. Some properties that are specific to this instance's current context are reverted to
 	 * their defaults (for example .parent).

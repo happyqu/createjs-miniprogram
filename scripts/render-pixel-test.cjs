@@ -22,7 +22,7 @@ function scene() {
   const live=new c.Bitmap(image); live.x=50; live.y=70; stage.addChild(live);
   const unknownGroup=new c.Container(); unknownGroup.x=100; unknownGroup.y=70;
   unknownGroup.addChild(new c.Bitmap(image));
-  const unknown=new c.Shape(); unknown.graphics.beginFill('#e24').drawRect(25,0,12,12);
+  const unknown=new c.Shape(); unknown.graphics.append({exec(ctx) {ctx.fillStyle='#e24';ctx.fillRect(25,0,12,12);}});
   unknownGroup.addChild(unknown); stage.addChild(unknownGroup);
   return {stage,canvas,image,group,moving,matrix,sprite,manual,live,unknownGroup};
 }
@@ -115,4 +115,28 @@ for (const s of [alphaA,alphaB]) s.inner.removeChild(s.removedShadow);
 compare(alphaA,alphaB,'nested shadow removed');
 alphaA.stage.dispose(); alphaB.stage.dispose();
 c.performance.phase2=true;
+// Vector shapes without explicit bounds: verify dirty clipping against live drawing.
+function vectorScene() {
+  const canvas=createCanvas(160,120), stage=new c.Stage(canvas);
+  stage.tickOnUpdate=false; stage.cacheBudgetPixels=0;
+  const group=new c.Container(), shape=new c.Shape(), far=new c.Shape();
+  shape.graphics.setStrokeStyle(2,'round','round',2).beginStroke('#c25').beginFill('#36f')
+    .moveTo(0,0).quadraticCurveTo(12,-8,24,0).bezierCurveTo(30,8,24,20,0,16).closePath();
+  shape.x=20; shape.y=30;
+  far.graphics.beginFill('#0a7').drawEllipse(0,0,18,12); far.x=120; far.y=90;
+  group.addChild(shape,far); stage.addChild(group);
+  return {canvas,stage,shape,group};
+}
+const va=vectorScene(), vb=vectorScene();
+compare(va,vb,'automatic vector bounds warmup');
+for (const s of [va,vb]) {s.shape.x+=8;s.shape.rotation=10;}
+compare(va,vb,'automatic bounds transform and stroke');
+assert.equal(va.stage._dirtyRegionManager.fullRender,false);
+for (const s of [va,vb]) s.shape.graphics.clear().beginFill('#09c').drawRect(-4,-3,18,18);
+compare(va,vb,'automatic bounds changing graphics');
+for (const s of [va,vb]) s.shape.graphics.command.w=22;
+compare(va,vb,'automatic bounds mutable command');
+for (const s of [va,vb]) s.group.removeChild(s.shape);
+compare(va,vb,'automatic bounds removal');
+va.stage.dispose(); vb.stage.dispose();
 console.log('Canvas2D optimized/full-render pixel comparisons passed');

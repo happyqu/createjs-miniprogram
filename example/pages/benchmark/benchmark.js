@@ -107,7 +107,6 @@ Page({
       const shape = new createjs.Shape();
       shape.graphics.beginFill("#65dcff");
       for (let j=0; j<20; j++) shape.graphics.drawRect(j, j%5, 2, 2);
-      shape.setBounds(0,0,22,7);
       shape.x=(i%10)*(this.width/10); shape.y=((i/10)|0)*(this.height/10);
       parent.addChild(shape);
     }

@@ -11,7 +11,7 @@ module.exports = function installMockCanvas() {
         createPattern() { return {}; },
       };
       for (const method of ['save','restore','setTransform','transform','translate','beginPath','rect','clip',
-        'fillText','strokeText','fill','stroke','moveTo','lineTo','arc','closePath']) ctx[method] = noop;
+        'fillText','strokeText','fill','stroke','moveTo','lineTo','arc','arcTo','quadraticCurveTo','bezierCurveTo','closePath']) ctx[method] = noop;
       canvas.getContext = () => ctx;
       return canvas;
     },

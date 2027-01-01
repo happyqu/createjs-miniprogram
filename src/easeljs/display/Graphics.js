@@ -535,6 +535,80 @@ import createjs from "../../createjs/createjs";
 	};
 
 
+	// Conservative local-space bounds for the built-in Canvas2D commands.
+	// Do not execute arbitrary commands or use a measuring canvas.
+	p._getAutoBounds = function() {
+		var pass=Graphics._boundsPass, track=this.trackCommandChanges!==false;
+		if (this._autoBoundsVersion===this._version && this._autoBoundsStore===this._storeIndex &&
+			this._autoBoundsTrack===track && (!track || (pass && this._autoBoundsPass===pass))) {
+			return this._autoBoundsResult;
+		}
+		var result=this._calculateAutoBounds();
+		this._autoBoundsVersion=this._version; this._autoBoundsStore=this._storeIndex;
+		this._autoBoundsTrack=track; this._autoBoundsPass=pass; this._autoBoundsResult=result;
+		return result;
+	};
+
+	p._calculateAutoBounds = function() {
+		this._updateInstructions();
+		var instructions=this._instructions;
+		var left=Infinity, top=Infinity, right=-Infinity, bottom=-Infinity;
+		var strokeWidth=0, miterLimit=10, strokePadding=0;
+		function point(x,y) {
+			if (!Number.isFinite(x) || !Number.isFinite(y)) { return false; }
+			left=Math.min(left,x); top=Math.min(top,y);
+			right=Math.max(right,x); bottom=Math.max(bottom,y);
+			return true;
+		}
+		function box(x,y,w,h) {
+			return Number.isFinite(w) && Number.isFinite(h) && point(x,y) && point(x+w,y+h);
+		}
+		for (var i=this._storeIndex; i<instructions.length; i++) {
+			var cmd=instructions[i], exec=cmd && cmd.exec;
+			if (!exec) { return null; }
+			if (exec===G.BeginPath.prototype.exec || exec===G.ClosePath.prototype.exec ||
+				exec===G.Fill.prototype.exec || exec===G.StrokeDash.prototype.exec) { continue; }
+			if (exec===G.MoveTo.prototype.exec || exec===G.LineTo.prototype.exec) {
+				if (!point(cmd.x,cmd.y)) { return null; }
+			} else if (exec===G.QuadraticCurveTo.prototype.exec) {
+				if (!point(cmd.cpx,cmd.cpy) || !point(cmd.x,cmd.y)) { return null; }
+			} else if (exec===G.BezierCurveTo.prototype.exec) {
+				if (!point(cmd.cp1x,cmd.cp1y) || !point(cmd.cp2x,cmd.cp2y) || !point(cmd.x,cmd.y)) { return null; }
+			} else if (exec===G.Rect.prototype.exec || exec===G.Ellipse.prototype.exec) {
+				if (!box(cmd.x,cmd.y,cmd.w,cmd.h)) { return null; }
+			} else if (exec===G.RoundRect.prototype.exec) {
+				var max=Math.min(cmd.w,cmd.h)/2;
+				// Only ordinary convex corners are bounded by the rectangle.
+				if (![cmd.radiusTL,cmd.radiusTR,cmd.radiusBR,cmd.radiusBL].every(function(r) {
+					return Number.isFinite(r) && r>=0 && r<=max;
+				}) || !box(cmd.x,cmd.y,cmd.w,cmd.h)) { return null; }
+			} else if (exec===G.Circle.prototype.exec || exec===G.Arc.prototype.exec || exec===G.PolyStar.prototype.exec) {
+				var radius=cmd.radius;
+				if (!Number.isFinite(radius) || radius<0 || !Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) { return null; }
+				if (exec===G.PolyStar.prototype.exec) {
+					radius*=Math.max(1,Math.abs(1-(cmd.pointSize || 0)));
+				}
+				// A full circle safely contains an arc and all polygon vertices.
+				if (!point(cmd.x-radius,cmd.y-radius) || !point(cmd.x+radius,cmd.y+radius)) { return null; }
+			} else if (exec===G.StrokeStyle.prototype.exec) {
+				strokeWidth=cmd.width==null ? 1 : cmd.width;
+				miterLimit=cmd.miterLimit==null ? 10 : cmd.miterLimit;
+				if (!Number.isFinite(strokeWidth) || strokeWidth<=0 || !Number.isFinite(miterLimit) || miterLimit<=0) { return null; }
+			} else if (exec===G.Stroke.prototype.exec) {
+				if (!cmd.style) { continue; }
+				// An inherited line width or device-space stroke is not reliably
+				// bounded in local coordinates. Keep the full-render fallback.
+				if (!strokeWidth || cmd.ignoreScale) { return null; }
+				strokePadding=Math.max(strokePadding,strokeWidth*Math.max(1,miterLimit));
+			} else { return null; } // arcTo and custom commands need explicit bounds.
+		}
+		if (!Number.isFinite(left) || !Number.isFinite(right-left+2*strokePadding) ||
+			!Number.isFinite(bottom-top+2*strokePadding)) { return null; }
+		var rect=this._autoBoundsRect || (this._autoBoundsRect=new createjs.Rectangle());
+		return rect.setValues(left-strokePadding,top-strokePadding,
+			right-left+2*strokePadding,bottom-top+2*strokePadding);
+	};
+
 	// public methods that map directly to context 2D calls:
 	/**
 	 * Moves the drawing point to the specified position. A tiny API method "mt" also exists.
@@ -679,7 +753,7 @@ import createjs from "../../createjs/createjs";
 	 * @chainable
 	 **/
 	p.clear = function () {
-		this._instructions.length = this._activeInstructions.length = this._commitIndex = 0;
+		this._instructions.length = this._activeInstructions.length = this._commitIndex = this._storeIndex = 0;
 		this._strokeStyle = this._oldStrokeStyle = this._stroke = this._fill = this._strokeDash = this._oldStrokeDash = null;
 		this._dirty = this._strokeIgnoreScale = false;
 		this._version++;
@@ -807,6 +881,7 @@ import createjs from "../../createjs/createjs";
 			this._stroke.ignoreScale = ignoreScale;
 		}
 		this._strokeIgnoreScale = ignoreScale;
+		this._version++;
 		return this;
 	};
 

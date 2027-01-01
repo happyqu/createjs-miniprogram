@@ -332,8 +332,14 @@ Call `displayObject.invalidate()` after editing an external Canvas, custom graph
 `stage.clear()` and changes to Canvas dimensions force the next frame to redraw. Assigning the same
 Canvas width/height also clears it; call `stage.invalidate()` in that case.
 
-Provide accurate `setBounds()` values for Shapes, including strokes. Visible objects without reliable
-bounds force full rendering and prevent automatic caching of their subtree. Translation can reuse
+Shape computes conservative automatic bounds for common built-in Graphics commands (rectangles,
+circles, ellipses, ordinary rounded rectangles, polystars, lines, quadratic/cubic curves, arc, and decoded
+paths). Explicit `setBounds()` and manual cache bounds take precedence. ArcTo, custom commands,
+unknown stroke widths and device-space strokes still require reliable explicit bounds. Visible objects
+without reliable bounds force full rendering and prevent automatic caching of their subtree.
+Shared Graphics bounds are calculated once per render preparation; API-only tracking can reuse
+them across frames. Call `invalidate()` after direct edits when command tracking is disabled.
+Translation can reuse
 automatic caches; content changes and increased sampling density release them. Automatic caching
 is disabled under non-opaque alpha, masks, shadows, filters, or compositing on the object or its
 ancestors to preserve source-over semantics. Failed optional cache allocation falls back to live
