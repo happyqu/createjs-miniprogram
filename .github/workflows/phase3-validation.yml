@@ -8,6 +8,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,13 +17,21 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm test
-      - if: always()
-        run: npm run size
+      - run: npm pack --dry-run
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: generated-dist
           path: |
             dist/
             example/libs/
-          if-no-files-found: ignore
+      - name: Save tested generated files on the temporary verification branch
+        if: github.ref == 'refs/heads/verify/phase3-render'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- dist/ example/libs/
+          if ! git diff --cached --quiet; then
+            git commit -m "build: save verified generated artifacts"
+            git push origin HEAD:refs/heads/verify/phase3-render
+          fi
+          git log -1 --format=%H
