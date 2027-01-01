@@ -1,0 +1,27 @@
+name: Temporary Phase 3 validation
+on:
+  push:
+    branches: [verify/phase3-render]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - if: always()
+        run: npm run size
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: generated-dist
+          path: |
+            dist/
+            example/libs/
+          if-no-files-found: ignore
