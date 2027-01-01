@@ -317,7 +317,7 @@ and troubleshooting, see the
 
 - The runtime requires `wx.createOffscreenCanvas`.
 - Only Canvas 2D rendering is supported.
-- DOM-dependent browser APIs are not included.
+- DOM-dependent browser APIs are not included. `Stage.enableDOMEvents()` and `Stage.enableMouseOver()` are compatibility no-ops for Animate exports; use `Touch.handleEvent()` for input.
 - `StageGL` and WebGL rendering are not supported.
 - The package is intended for WeChat Mini Programs and is not a drop-in browser
   build of CreateJS.

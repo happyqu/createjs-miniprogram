@@ -622,6 +622,38 @@ changeGroup.x=0;changeStage.update();changeStage.update();assert.ok(changeGroup.
 changeGroup.rotation=20;changeStage.update();assert.equal(changeGroup._autoCache,false);
 changeStage.dispose();
 
+// Animate browser API calls must not attach DOM listeners or allocate timers.
+const miniStage=stage();
+let domCalls=0, hoverTimers=0;
+miniStage.canvas.addEventListener=miniStage.canvas.removeEventListener=()=>{domCalls++;};
+const previousInterval=global.setInterval;
+try {
+  global.setInterval=()=>{hoverTimers++;return 1;};
+  miniStage.enableDOMEvents(true);miniStage.enableMouseOver(20);
+  miniStage.enableMouseOver(0);miniStage.enableDOMEvents(false);
+  assert.equal(domCalls,0);assert.equal(hoverTimers,0);
+} finally {global.setInterval=previousInterval;miniStage.dispose();}
+
+const glShape=new c.Shape();
+glShape.graphics.beginFill('#000').drawRect(0,0,10,10);
+assert.throws(()=>glShape.cache(0,0,10,10,1,{useGL:'new'}),/WebGL cache is not supported/);
+glShape.uncache();glShape.cache(0,0,10,10,2);
+assert.equal(glShape.bitmapCache.scale,2);
+glShape.updateCache();glShape.uncache();
+
+const alignedManager=new c.CacheManager(), alignedObject=new c.Shape();
+for(const [matrix,expected] of [
+  [new c.Matrix2D(1,0,0,1,0,0),1],
+  [new c.Matrix2D(3,0,0,3,-2,8),3],
+  [new c.Matrix2D(1,0,0,2,0,0),0],
+  [new c.Matrix2D(1,0,0,1,0.5,0),0],
+  [new c.Matrix2D(0,1,-1,0,0,0),0],
+  [new c.Matrix2D(-1,0,0,-1,0,0),0]
+]){
+  alignedObject.transformMatrix=matrix;
+  assert.equal(alignedManager._alignedScale(alignedObject,false),expected);
+}
+
 c.performance.enable=true;
 const metricsStage=stage(), text=new c.Text('one\ntwo'); metricsStage.addChild(text);
 metricsStage.update();

@@ -31,8 +31,8 @@ import createjs from "../../createjs/createjs";
 		for (i=0; i<list.length; i++) {
 			o=list[i];
 			if (o._autoCache && (!o.bitmapCache || o.bitmapCache._autoManager !== this)) { o._releaseAutoCache(); }
-			if (o._autoCache && (!this._safeContext(o) || !this._pixelAligned(o,prepared) ||
-				Math.abs(this._getScale(o,prepared)-o.bitmapCache.scale)>0.000001)) {
+			if (o._autoCache && (!this._safeContext(o) ||
+				this._alignedScale(o,prepared)!==o.bitmapCache.scale)) {
 				this.release(o); o._staticFrames=0;
 			}
 			if (changed[o.id]) {
@@ -61,14 +61,16 @@ import createjs from "../../createjs/createjs";
 		if (isMovieClip && !o.paused) { return false; }
 		var threshold=isMovieClip ? this.movieClipStaticFrames : this.staticFrames;
 		if ((o._staticFrames || 0) < threshold) { return false; }
-		if (!o._isPhase2Trackable() || !this._safeContext(o) || !this._pixelAligned(o,prepared)) { return false; }
+		if (!o._isPhase2Trackable() || !this._safeContext(o)) { return false; }
+		var scale=this._alignedScale(o,prepared);
+		if (!scale) { return false; }
 		if (o._hasMouseEventListener && o._hasMouseEventListener()) { return false; }
 		for (var ancestor=o.parent; ancestor; ancestor=ancestor.parent) { if (ancestor._autoCache || ancestor.cacheCanvas) { return false; } }
 		if (isContainer) {
 			if (!o.children.length || o === o.stage) { return false; }
 			if (!this._safeSubtree(o)) { return false; }
 		}
-		var bounds=o.getBounds && o.getBounds(), scale=this._getScale(o,prepared);
+		var bounds=o.getBounds && o.getBounds();
 		var padding=o._getPhase2BoundsPadding ? o._getPhase2BoundsPadding() : 1;
 		var width=bounds ? Math.ceil((bounds.width+padding*2)*scale) : 0;
 		var height=bounds ? Math.ceil((bounds.height+padding*2)*scale) : 0;
@@ -105,30 +107,17 @@ import createjs from "../../createjs/createjs";
 
 	// Do not resample a flattened surface under a rotated, skewed or
 	// subpixel world transform. Integer uniform device scales remain cacheable.
-	p._pixelAligned=function(o,prepared) {
+	p._alignedScale=function(o,prepared) {
 		var m=prepared ? o._phase2Matrix : o.getConcatenatedMatrix(this._matrix);
 		return m.a===m.d && m.a>=1 && Number.isInteger(m.a) &&
-			m.b===0 && m.c===0 && Number.isInteger(m.tx) && Number.isInteger(m.ty);
-	};
-
-	p._getScale=function(o,prepared) {
-		// Reuse the concatenated transform prepared by Stage for this frame.
-		var matrix=prepared ? o._phase2Matrix : o.getConcatenatedMatrix(this._matrix);
-		// Largest singular value of the 2x2 transform, which also handles skew
-		// without under-sampling the generated bitmap.
-		var sum=matrix.a*matrix.a+matrix.b*matrix.b+matrix.c*matrix.c+matrix.d*matrix.d;
-		var determinant=matrix.a*matrix.d-matrix.b*matrix.c;
-		var discriminant=Math.max(0,sum*sum-4*determinant*determinant);
-		var scale=Math.sqrt((sum+Math.sqrt(discriminant))/2);
-		// Cache at the final device-pixel density. _eligible() rejects surfaces
-		// that would exceed maxCachePixels instead of lowering quality.
-		return Math.max(1,scale);
+			m.b===0 && m.c===0 && Number.isInteger(m.tx) && Number.isInteger(m.ty) ? m.a : 0;
 	};
 
 	p.create=function(o,prepared) {
 		var bounds=o.getBounds();
 		if (!bounds) { return false; }
-		var scale=this._getScale(o,prepared);
+		var scale=this._alignedScale(o,prepared);
+		if (!scale) { return false; }
 		var padding=o._getPhase2BoundsPadding ? o._getPhase2BoundsPadding() : 1;
 		var pixels=Math.ceil((bounds.width+padding*2)*scale)*Math.ceil((bounds.height+padding*2)*scale);
 		if (this.totalCachePixels+pixels > this.maxTotalCachePixels) { return false; }
