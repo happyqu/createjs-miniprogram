@@ -3,15 +3,17 @@ const { readFileSync, readdirSync } = require("node:fs");
 
 const enforce = process.argv.includes("--check");
 const limits = {
-  // Phase 3 adds about 8 KB of shared rendering and lifecycle code.
-  "index.js": 125000,
-  "index.mjs": 125000,
-  "lite.js": 101000,
-  "lite.mjs": 101000,
-  "lite-animation.js": 32000,
-  "lite-animation.mjs": 32000,
-  "lite-filters.js": 14000,
-  "lite-filters.mjs": 14000,
+  // Measured mini-program bundles with a small regression allowance.
+  "index.js": 119000,
+  "index.mjs": 119000,
+  "lite.js": 96000,
+  "lite.mjs": 96000,
+  "lite-animation.js": 31000,
+  "lite-animation.mjs": 31000,
+  "lite-filters.js": 12500,
+  "lite-filters.mjs": 12500,
+  "tweenjs.js": 24500,
+  "tweenjs.mjs": 24500,
 };
 
 const rows = readdirSync("dist")

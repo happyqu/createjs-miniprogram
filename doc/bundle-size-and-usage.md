@@ -53,17 +53,19 @@ require("@happyqu/createjs-miniprogram/lite/filters");
 
 ## 体积
 
-运行 `npm run size` 可以得到当前构建的原始与 gzip 体积。当前 CommonJS 结果：
+运行 `npm run size` 可以得到当前构建的原始与 gzip 体积。当前 CommonJS 实测结果（对比本轮优化前 main 的构建产物）：
 
-| 文件 | 原始体积 | 说明 |
-| --- | ---: | --- |
-| `index.js` | 123,300 B（120.4 KiB） | 完整 EaselJS |
-| `lite.js` | 99,089 B（96.8 KiB） | 常用能力合集 |
-| `lite-animation.js` | 29,869 B（29.2 KiB） | 动画合集 |
-| `lite-filters.js` | 13,056 B | 滤镜合集 |
-| `tweenjs.js` | 23,812 B | 完整入口 TweenJS |
+| 文件 | 原始体积 | gzip 体积 | 降幅 | 说明 |
+| --- | ---: | ---: | ---: | --- |
+| `index.js` | 117,115 B | 34,565 B | 5.02% | 完整 EaselJS |
+| `lite.js` | 94,233 B | 26,713 B | 4.90% | 常用能力合集 |
+| `lite-animation.js` | 29,808 B | 9,970 B | 0.20% | 动画合集 |
+| `lite-filters.js` | 11,733 B | 4,595 B | 10.13% | 滤镜合集 |
+| `tweenjs.js` | 23,751 B | 8,342 B | 0.26% | 完整入口 TweenJS |
 
-完整入口已删除小程序 Canvas2D 不会执行的 WebGL shader、uniform 和纹理上传代码。Phase 3 增加自动 Shape 边界、矩阵复用、缓存与命中检测优化，以及渲染和生命周期兼容性保护。相较 v1.0.4 的原始构建产物，完整入口和 lite 各增加 8,039 B；体积检查预算分别为 125,000 B 和 101,000 B，动画、滤镜扩展的原有预算保持不变。当前完整入口和 lite 的 gzip 体积分别为 36,009 B 和 28,116 B。
+本轮仅针对微信小程序 Canvas2D：移除 DOM 和 WebGL 残留执行路径、复用绘制和状态比较逻辑、无损压缩查找表，保留现有小程序绘制、动画、触摸、滤镜及 Phase 3 性能优化。完整入口减少 6,185 B，Lite 减少 4,856 B；仍使用 esbuild，不增加运行时或构建依赖。
+
+`npm run check:size` 同时检查 CommonJS 和 ESM。当前各入口预算分别为：完整版 119,000 B、Lite 96,000 B、动画 31,000 B、滤镜 12,500 B、TweenJS 24,500 B。
 
 ## 如何选择
 
